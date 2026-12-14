@@ -1,0 +1,47 @@
+{
+  "version": 3,
+  "skills": {
+    "stellar-smart-contracts": {
+      "source": "stellar/stellar-dev-skill",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/stellar/stellar-dev-skill.git",
+      "commit": "5a40eb3a335400f576f764c0b8b2b93045e158e4",
+      "skillPath": "skills/smart-contracts/SKILL.md",
+      "computedHash": "69c3662d2a10c1a3cb524d6fc5b9586edce98ce733da42c55f9623a0445684d2",
+      "skillFolderHash": "69c3662d2a10c1a3cb524d6fc5b9586edce98ce733da42c55f9623a0445684d2",
+      "qualityScore": 90,
+      "securityVerdict": "APPROVE",
+      "inspectedAt": "2026-12-14T03:34:12.207782Z",
+      "installedAt": "2026-12-14T03:34:12.207782Z",
+      "updatedAt": "2026-12-14T03:34:12.207782Z"
+    },
+    "stellar-data": {
+      "source": "stellar/stellar-dev-skill",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/stellar/stellar-dev-skill.git",
+      "commit": "5a40eb3a335400f576f764c0b8b2b93045e158e4",
+      "skillPath": "skills/data/SKILL.md",
+      "computedHash": "997533e7c3817c62243d7d49b57c005930bdbcfcc909c131039874017836ab03",
+      "skillFolderHash": "997533e7c3817c62243d7d49b57c005930bdbcfcc909c131039874017836ab03",
+      "qualityScore": 88,
+      "securityVerdict": "APPROVE",
+      "inspectedAt": "2026-12-14T03:34:12.515145Z",
+      "installedAt": "2026-12-14T03:34:12.515145Z",
+      "updatedAt": "2026-12-14T03:34:12.515145Z"
+    },
+    "stellar-assets": {
+      "source": "stellar/stellar-dev-skill",
+      "sourceType": "github",
+      "sourceUrl": "https://github.com/stellar/stellar-dev-skill.git",
+      "commit": "5a40eb3a335400f576f764c0b8b2b93045e158e4",
+      "skillPath": "skills/assets/SKILL.md",
+      "computedHash": "2b289887d1f587f53be855fe45a1dd55b47496830c8c61cb0332847ee4e9b3ed",
+      "skillFolderHash": "2b289887d1f587f53be855fe45a1dd55b47496830c8c61cb0332847ee4e9b3ed",
+      "qualityScore": 89,
+      "securityVerdict": "APPROVE",
+      "inspectedAt": "2026-12-14T03:34:12.905545Z",
+      "installedAt": "2026-12-14T03:34:12.905545Z",
+      "updatedAt": "2026-12-14T03:34:12.905545Z"
+    }
+  }
+}

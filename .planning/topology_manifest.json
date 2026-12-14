@@ -1,0 +1,342 @@
+{
+  "schema_version": "3.0.0",
+  "project_name": "Tripbar",
+  "complexity_tier": "Tier 2/3 (26 core implementation files, 8 phases, 28 execution units)",
+  "domain_archetype": "WEB3_PROTOCOL + FULLSTACK_PLATFORM",
+  "shards": [
+    {
+      "shard_id": "shard-01",
+      "draft_path": ".planning/drafts/phases-01-03.md",
+      "required_skills": [
+        ".agents/rules/tripbar.md",
+        ".agents/skills/stellar-smart-contracts/SKILL.md",
+        ".agents/skills/stellar-assets/SKILL.md"
+      ],
+      "phase_topology": [
+        {
+          "phase_id": "01",
+          "title": "Workspace Bootstrap, Shared Contracts & SEP-40 Wire Crate",
+          "track": "TRACK_A",
+          "units": [
+            {
+              "unit_id": "01-01",
+              "title": "Workspace Manifests & Root Demo Scripts",
+              "track": "TRACK_A",
+              "target_files": ["Cargo.toml", "package.json", "pnpm-workspace.yaml"],
+              "target_tests": ["tests/unit/workspace-smoke.test.ts"],
+              "deps": []
+            },
+            {
+              "unit_id": "01-02",
+              "title": "Tooling Configs & Shared Package Manifest",
+              "track": "TRACK_A",
+              "target_files": ["tsconfig.base.json", "biome.json", "packages/shared/package.json"],
+              "target_tests": ["tests/unit/tooling-config.test.ts"],
+              "deps": ["01-01"]
+            },
+            {
+              "unit_id": "01-03",
+              "title": "Split Real-Env Config, Zod Schemas & 10^14 Normalization",
+              "track": "TRACK_A",
+              "target_files": [
+                "packages/shared/src/config.ts",
+                "packages/shared/src/schemas.ts",
+                "packages/shared/src/normalize.ts"
+              ],
+              "target_tests": [
+                "tests/unit/config.test.ts",
+                "tests/unit/shared-core.test.ts",
+                "tests/unit/normalize.test.ts"
+              ],
+              "deps": ["01-02"]
+            },
+            {
+              "unit_id": "01-04",
+              "title": "Local tripbar-sep40 Soroban 30.0.0 Wire Crate",
+              "track": "TRACK_A",
+              "target_files": ["crates/tripbar-sep40/Cargo.toml", "crates/tripbar-sep40/src/lib.rs"],
+              "target_tests": ["crates/tripbar-sep40/tests/wire_compat.rs"],
+              "deps": ["01-01"]
+            }
+          ]
+        },
+        {
+          "phase_id": "02",
+          "title": "TripbarOracle Core Contract (Storage, Math & Circuit Breaker)",
+          "track": "TRACK_A",
+          "units": [
+            {
+              "unit_id": "02-01",
+              "title": "TripbarOracle State Types, FeedSource & All-Key TTL Helpers",
+              "track": "TRACK_A",
+              "target_files": ["contracts/tripbar-oracle/Cargo.toml", "contracts/tripbar-oracle/src/types.rs"],
+              "target_tests": ["contracts/tripbar-oracle/tests/storage_ttl.rs"],
+              "deps": ["01-04"]
+            },
+            {
+              "unit_id": "02-02",
+              "title": "Overflow-Safe Median, Spread BPS & Non-Floored Timestamp Math",
+              "track": "TRACK_A",
+              "target_files": ["contracts/tripbar-oracle/src/math.rs"],
+              "target_tests": ["contracts/tripbar-oracle/tests/math_proptest.rs"],
+              "deps": ["02-01"]
+            },
+            {
+              "unit_id": "02-03",
+              "title": "TripbarOracle PriceFeedTrait, guardian_halt & Circuit Breaker",
+              "track": "TRACK_A",
+              "target_files": ["contracts/tripbar-oracle/src/lib.rs"],
+              "target_tests": ["contracts/tripbar-oracle/tests/oracle_invariants.rs"],
+              "deps": ["02-01", "02-02"]
+            }
+          ]
+        },
+        {
+          "phase_id": "03",
+          "title": "Proof Harness Contracts & WASM Build Gate",
+          "track": "TRACK_A",
+          "units": [
+            {
+              "unit_id": "03-01",
+              "title": "TripbarChaosFeed Sandbox SEP-40 Contract",
+              "track": "TRACK_A",
+              "target_files": ["contracts/tripbar-chaos-feed/Cargo.toml", "contracts/tripbar-chaos-feed/src/lib.rs"],
+              "target_tests": ["contracts/tripbar-chaos-feed/tests/chaos_feed.rs"],
+              "deps": ["01-04"]
+            },
+            {
+              "unit_id": "03-02",
+              "title": "TripbarBlendProbe Dynamic-Decimals Borrow & Atomic Replay",
+              "track": "TRACK_A",
+              "target_files": ["contracts/tripbar-blend-probe/Cargo.toml", "contracts/tripbar-blend-probe/src/lib.rs"],
+              "target_tests": ["contracts/tripbar-blend-probe/tests/blend_probe_integration.rs"],
+              "deps": ["02-03", "03-01"]
+            },
+            {
+              "unit_id": "03-03",
+              "title": "YieldBlox Atomic Replay Suite & <64 KB WASM Size Gate",
+              "track": "TRACK_A",
+              "target_files": ["scripts/check-wasm-sizes.ts"],
+              "target_tests": ["contracts/tripbar-blend-probe/tests/yieldblox_replay.rs"],
+              "deps": ["03-02"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "shard_id": "shard-02",
+      "draft_path": ".planning/drafts/phases-04-06.md",
+      "required_skills": [
+        ".agents/rules/tripbar.md",
+        ".agents/skills/stellar-data/SKILL.md",
+        ".agents/skills/stellar-assets/SKILL.md"
+      ],
+      "phase_topology": [
+        {
+          "phase_id": "04",
+          "title": "Live Network Feed Probe, Idempotent Deploy & 15-Tx Seeding",
+          "track": "TRACK_A",
+          "units": [
+            {
+              "unit_id": "04-01",
+              "title": "Live Reflector Testnet & Pyth Hermes Pre-Deploy Probe",
+              "track": "TRACK_A",
+              "target_files": ["scripts/probe-live-feeds.ts"],
+              "target_tests": ["tests/integration/live-feeds-probe.test.ts"],
+              "deps": ["01-03", "03-03"]
+            },
+            {
+              "unit_id": "04-02",
+              "title": "Idempotent Testnet Contract Deploy & Registration",
+              "track": "TRACK_A",
+              "target_files": ["scripts/bootstrap-testnet.ts", "deployments/testnet.json"],
+              "target_tests": ["tests/integration/testnet-deploy.test.ts"],
+              "deps": ["04-01"]
+            },
+            {
+              "unit_id": "04-03",
+              "title": "15-Transaction Testnet Proof Seeding & 200 OK Verification",
+              "track": "TRACK_A",
+              "target_files": ["scripts/seed-testnet-proofs.ts"],
+              "target_tests": ["tests/integration/testnet-bootstrap.test.ts"],
+              "deps": ["04-02"]
+            }
+          ]
+        },
+        {
+          "phase_id": "05",
+          "title": "Live Off-Chain Risk Plane & Upstash 15s SWR Telemetry Engine",
+          "track": "TRACK_A",
+          "units": [
+            {
+              "unit_id": "05-01",
+              "title": "Reflector SEP-40 & Pyth Hermes Live Feed Readers",
+              "track": "TRACK_A",
+              "target_files": ["packages/stellar-client/package.json", "packages/stellar-client/src/feeds.ts"],
+              "target_tests": ["tests/unit/oracle-feeds.test.ts"],
+              "deps": ["01-03", "04-03"]
+            },
+            {
+              "unit_id": "05-02",
+              "title": "Horizon SDEX 2% Depth, RWA Issuer Flags & RPC TTL Probes",
+              "track": "TRACK_A",
+              "target_files": ["packages/stellar-client/src/horizon-ttl.ts"],
+              "target_tests": ["tests/unit/horizon-ttl.test.ts"],
+              "deps": ["05-01"]
+            },
+            {
+              "unit_id": "05-03",
+              "title": "Risk Matrix Aggregator & Upstash 15s SWR Cache",
+              "track": "TRACK_A",
+              "target_files": ["packages/stellar-client/src/risk.ts"],
+              "target_tests": ["tests/unit/risk-plane.test.ts"],
+              "deps": ["05-01", "05-02"]
+            }
+          ]
+        },
+        {
+          "phase_id": "06",
+          "title": "Dual-Signer Relayer & tripbar CLI",
+          "track": "TRACK_A",
+          "units": [
+            {
+              "unit_id": "06-01",
+              "title": "Soroban XDR Simulator & Dual-Signer authorizeEntry Builder",
+              "track": "TRACK_A",
+              "target_files": ["packages/stellar-client/src/tx-builder.ts"],
+              "target_tests": ["tests/unit/tx-builder.test.ts"],
+              "deps": ["01-03", "04-02"]
+            },
+            {
+              "unit_id": "06-02",
+              "title": "OZ Channels & 3-Account Redis-Leased Relayer",
+              "track": "TRACK_A",
+              "target_files": ["packages/stellar-client/src/relayer.ts"],
+              "target_tests": ["tests/integration/relayer-lease.test.ts"],
+              "deps": ["06-01"]
+            },
+            {
+              "unit_id": "06-03",
+              "title": "tripbar CLI (status, probe, replay)",
+              "track": "TRACK_A",
+              "target_files": ["packages/cli/package.json", "packages/cli/src/index.ts"],
+              "target_tests": ["tests/integration/cli-smoke.test.ts"],
+              "deps": ["05-03", "06-02"]
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "shard_id": "shard-03",
+      "draft_path": ".planning/drafts/phases-07-08.md",
+      "required_skills": [
+        ".agents/rules/tripbar.md",
+        ".agents/skills/stellar-data/SKILL.md"
+      ],
+      "phase_topology": [
+        {
+          "phase_id": "07",
+          "title": "Hallmark Wayfind Operational UI & Rate-Limited API Routes",
+          "track": "TRACK_B",
+          "units": [
+            {
+              "unit_id": "07-01",
+              "title": "Upstash IP Rate Limiter, Idempotency & Next.js API Routes",
+              "track": "TRACK_B",
+              "target_files": [
+                "apps/web/src/lib/rate-limit.ts",
+                "apps/web/src/app/api/telemetry/route.ts",
+                "apps/web/src/app/api/sandbox/replay/route.ts"
+              ],
+              "target_tests": [
+                "tests/integration/api-telemetry.test.ts",
+                "tests/integration/api-replay.test.ts"
+              ],
+              "deps": ["05-03", "06-02"]
+            },
+            {
+              "unit_id": "07-02",
+              "title": "Web Package Manifest & Relocated Hallmark Wayfind Tokens",
+              "track": "TRACK_B",
+              "target_files": [
+                "apps/web/package.json",
+                "apps/web/src/app/tokens.css",
+                "apps/web/src/app/base.css"
+              ],
+              "target_tests": ["tests/unit/wayfind-tokens.test.ts"],
+              "deps": ["01-02"]
+            },
+            {
+              "unit_id": "07-03",
+              "title": "Hallmark Wayfind CSS Entrypoint & Chivo Mono App Shell",
+              "track": "TRACK_B",
+              "target_files": ["apps/web/src/app/globals.css", "apps/web/src/app/layout.tsx"],
+              "target_tests": ["tests/unit/wayfind-layout.test.ts"],
+              "deps": ["07-02"]
+            },
+            {
+              "unit_id": "07-04",
+              "title": "HeaderStatusBar & Open Hairline RiskMatrixTable",
+              "track": "TRACK_B",
+              "target_files": [
+                "apps/web/src/components/HeaderStatusBar.tsx",
+                "apps/web/src/components/RiskMatrixTable.tsx"
+              ],
+              "target_tests": ["tests/unit/risk-matrix-table.test.tsx"],
+              "deps": ["07-01", "07-03"]
+            },
+            {
+              "unit_id": "07-05",
+              "title": "ReplaySandboxPanel & Server-Hydrated Root Page",
+              "track": "TRACK_B",
+              "target_files": ["apps/web/src/components/ReplaySandboxPanel.tsx", "apps/web/src/app/page.tsx"],
+              "target_tests": ["tests/unit/replay-sandbox.test.tsx"],
+              "deps": ["07-01", "07-04"]
+            }
+          ]
+        },
+        {
+          "phase_id": "08",
+          "title": "Formal Verification, Submission Docs/CI, E2E Smoke-Boot & Critic Gate",
+          "track": "TRACK_A",
+          "units": [
+            {
+              "unit_id": "08-01",
+              "title": "6-Property Explicit-State Formal Verification Suite",
+              "track": "TRACK_A",
+              "target_files": ["verify/tripbar-invariants.check.mjs"],
+              "target_tests": ["tests/unit/property-gate.test.ts"],
+              "deps": ["01-03", "06-02"]
+            },
+            {
+              "unit_id": "08-02",
+              "title": "Normative .env.example, .gitignore & GitHub Actions CI",
+              "track": "TRACK_A",
+              "target_files": [".env.example", ".gitignore", ".github/workflows/ci.yml"],
+              "target_tests": ["tests/unit/ci-env-hygiene.test.ts"],
+              "deps": ["01-02", "04-03"]
+            },
+            {
+              "unit_id": "08-03",
+              "title": "Judge-Grade README with 1-Command Demo & Diff Matrix",
+              "track": "TRACK_A",
+              "target_files": ["README.md"],
+              "target_tests": ["tests/unit/submission-hygiene.test.ts"],
+              "deps": ["04-03", "07-05", "08-02"]
+            },
+            {
+              "unit_id": "08-04",
+              "title": "Full-Stack E2E Smoke-Boot, Production Build & Flash Critic Gate",
+              "track": "TRACK_B",
+              "target_files": ["apps/web/next.config.ts"],
+              "target_tests": ["tests/e2e/full-orbit-smoke.test.ts"],
+              "deps": ["07-05", "08-01", "08-03"]
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}
