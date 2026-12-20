@@ -1,11 +1,72 @@
 # Tripbar — Multi-Oracle `SEP-40` Circuit Breaker & Liquidity Risk Plane for Stellar DeFi
 
-**Drop-in `SEP-40` multi-oracle circuit breaker and live SDEX / RWA / TTL risk plane that snaps shut before a thin-book price spike drains your Stellar lending pool.**
+**Drop-in Protocol 30 (`soroban-sdk = "30.0.0"`, `wasm32v1-none`) multi-oracle `SEP-40` circuit breaker and live SDEX / RWA / TTL risk plane that snaps shut before a thin-book price spike drains your Stellar lending pool.**
 
-> **Live Demo (Public):** https://tripbar.vercel.app  
-> **Guard API:** `GET https://tripbar.vercel.app/api/v1/guard/USTRY`  
-> **Built for:** Lending pool deployers, DAO risk stewards, and DeFi protocol engineers building on **Blend v2.1**, **DeFindex**, **Templar Precept**, and **Soroswap** who list tokenized RWAs (`USTRY`, `SAFO`, `SWEEP`) or thinner-liquidity assets (`EURC`).  
-> **Grounded in Evidence:** Directly mitigates the Feb 22, 2026 **$10.8M YieldBlox / Blend v2** single-oracle thin-book manipulation exploit, Guardian-documented `SEP-40` timestamp-flooring collisions, and Soroban persistent/instance TTL archival risk on **Protocol 30 ("Bell")** (`soroban-sdk = "30.0.0"`, `stellar-cli 30.0.1`).
+[![Live Console](https://img.shields.io/badge/Live_Demo-tripbar.vercel.app-2553F3?style=flat-square)](https://tripbar.vercel.app)
+[![Guard API](https://img.shields.io/badge/Guard_API-SAFE%20%2F%20CAUTION%20%2F%20HALT-0B7A4B?style=flat-square)](https://tripbar.vercel.app/api/v1/guard/USTRY)
+[![Stellar Protocol 30](https://img.shields.io/badge/Stellar-Protocol_30_Testnet-1B1F2A?style=flat-square)](https://stellar.expert/explorer/testnet/contract/CAB7KULTOZW7ZM7KXU3DBT7VNYCYV6QKFAAAMMQYI6TAL7PGUHX4LSCU)
+[![Verification](https://img.shields.io/badge/Checks-103_Tests_%7C_6%2C480_States-2553F3?style=flat-square)](#5-full-verification-suite)
+[![License: MIT](https://img.shields.io/badge/License-MIT-525C6E?style=flat-square)](LICENSE)
+
+> **30-Second Judge Quickstart (Zero Wallet Required)**  
+> 1. Open **[https://tripbar.vercel.app](https://tripbar.vercel.app)** → click **`Inject 100x Fake Price ($100)`** to simulate the Feb 2026 YieldBlox attack instantly (`$10.69M` unprotected loss vs. `$0 lost` with Tripbar).  
+> 2. Switch to **`2. Policy Lab`** → test **Emergency Freeze** (`HaltReturnNone`) vs. **Lock Safe Price** (`ClampToLastSafeTWAP`), click **`Probe Guard API`**, or deploy your own `TripbarOracle` via Freighter.  
+> 3. Switch to **`3. Attack Proof`** → inspect the 3D switchgear and execute a **real atomic 1-tx Stellar Testnet replay** (gas-sponsored, no wallet needed).  
+> **Guard API:** `curl https://tripbar.vercel.app/api/v1/guard/USTRY`  
+> **Built for:** Lending pool deployers, DAO risk stewards, AI trading agents, and DeFi protocol engineers building on **Blend v2.1**, **Etherfuse `USTRY`**, **DeFindex**, **Templar Precept**, and **Soroswap**.
+
+---
+
+## Why Tripbar Exists
+
+On **February 22, 2026**, a single thin-book oracle price manipulation drained **$10.8M** from a YieldBlox / Blend v2 pool on Stellar. As tokenized RWAs (`USTRY`, `SAFO`, `SWEEP`) and thinner-liquidity FX assets (`EURC`) migrate on-chain, single-feed `SEP-40` consumers remain exposed to three failure modes:
+
+1. **Thin-book spoofing:** Moving a shallow SDEX order book temporarily inflates collateral valuation without crossing a multi-oracle quorum.
+2. **Timestamp-flooring collisions:** Unsafe oracle resolution flooring can produce future-dated or masked stale timestamps (`CAP-0088`).
+3. **Silent Soroban TTL archival:** Expired persistent/instance entries freeze price reads unexpectedly when no active keeper extends TTLs.
+
+Tripbar closes all three gaps with a **drop-in `SEP-40` replacement contract** requiring zero changes to existing Blend `PriceFeedClient` borrow logic, paired with a live `$0` off-chain risk plane and 24/7 active keeper.
+
+---
+
+## System Architecture
+
+![Tripbar System Architecture](docs/assets/tripbar-architecture.png)
+
+*Editorial schematic styled with `diagram-design` principles.* Tripbar cleanly separates **four zones**:
+- **1. Live Public Streams (`$0`):** Untouched Mainnet/Testnet **Reflector `SEP-40`** contracts (`CCYOZ...`, `CCSSO...`), **Horizon** `/order_book` & `/assets` (SDEX 2%-depth manipulation cost + live `USTRY` issuer flags), **CoinGecko → Kraken** spot fallback, and **Soroban RPC** `getLedgerEntries` TTL meters.
+- **2. Off-Chain Risk Plane:** Typed **Next.js** routes (`/api/telemetry`, CORS-enabled `/api/v1/guard/{asset}`, SSRF-safe `/api/cron/keeper`) shielded by **Upstash Redis** (15s SWR cache, 5 req/min IP limit, fenced channel leases) and a 3-account Testnet relayer pool (with OpenZeppelin Channels support).
+- **3. Stellar Protocol 30 On-Chain (`wasm32v1-none`):** **`TripbarOracle`** (trimmed median / midpoint quorum, strict `effective_ts <= ledger_ts`, per-asset `FailMode`, automatic `extend_ttl(17_280, 518_400)`), explicitly badged **`TripbarChaosFeed`** sandbox simulator, and **`TripbarBlendProbe`** atomic borrow verifier.
+- **4. Operator, Developer & Agent Surfaces:** Wayfind 3-view console, machine-readable Guard API for AI agents/routers, `tripbar` CLI/keeper, and opt-in **Freighter Self-Deploy** from the live Testnet WASM hash.
+
+---
+
+## How Tripbar Stops an Attack Before Tx #1
+
+![YieldBlox Attack Defense Sequence](docs/assets/tripbar-exploit-sequence.png)
+
+In a **single atomic Stellar Testnet transaction** (`TripbarBlendProbe::execute_sandbox_replay`), Tripbar proves both sides side-by-side:
+- **Unprotected single-oracle pool:** Reads the poisoned `100x` feed (`$1.07 → $100.00`) with no quorum check → **`BORROW APPROVED` (`$10.69M` drained)**.
+- **Tripbar-protected pool:** Compares `TripbarChaosFeed` (`$100.00`) against untouched live Testnet Reflector (`~$1.07`, spread `> 9,200 bps`) → latches **`CircuitState::Tripped`**, extends TTL to `518,400` ledgers, returns **`None`** (`HaltReturnNone`) → **`BORROW BLOCKED` (`$0` lost)**.
+
+---
+
+## Live 3-View Operational Console
+
+### 1. Risk Monitor (`100x` Instant Simulator, Live SDEX Depth & Asset Matrix)
+Starts with an instant 0ms **3-step Attack Story Strip** (`$10.69M` unprotected vault vs. Tripbar-protected vault), followed by the live **Mainnet Horizon `USTRY`** SDEX 2% manipulation cost signage plate (fluctuating live with orderbook depth, observed as thin as `$58`–`$59` during off-peak liquidity), log-scale manipulation cost chart across all 6 assets, and full `Tracked assets matrix` with `%` spreads, issuer flags (`CLAWBACK`, `REVOCABLE`, `AUTH`), and Soroban TTL meters.
+
+![Tripbar 1. Risk Monitor Screenshot](docs/assets/dashboard-risk-monitor.png)
+
+### 2. Policy Lab (FailMode Stress Tester, Guard API, Keeper & Freighter Self-Deploy)
+Plain-English threshold & FailMode stress tester (**Emergency Freeze** `HaltReturnNone` vs. **Lock Safe Price** `ClampToLastSafeTWAP`), generated Soroban CLI + `PriceFeedClient` drop-in snippet, **Opt-In Freighter Self-Deploy** (`Deploy your own TripbarOracle` from live Testnet WASM hash `ee6c7dc2b74f96e87a3ebb090ccf2e51c02cfd3a7eb1cbaa41f0fd4b2bf7e177`, E2E verified instance `CBICDNZSL7373VWPCV52PD4NIS7DI4BJ3YMUEZ74I56D3MZIL243DPHY`), live **`Probe Guard API`**, and **`Run Keeper Check`** with SSRF-protected HTTPS webhook testing.
+
+![Tripbar 2. Policy Lab Screenshot](docs/assets/dashboard-policy-lab.png)
+
+### 3. Attack Proof (3D Quorum Switchgear & Atomic Testnet Replay)
+Interactive 3D Three.js switchgear anatomy rig (`Pause`/`Resume`, drag-to-orbit, 4 stages, `Preview trip`), gas-sponsored atomic 1-tx YieldBlox replay (zero wallet required), side-by-side impact verdict, and collapsible **25-tx Verified Testnet proof ledger**.
+
+![Tripbar 3. Attack Proof Screenshot](docs/assets/dashboard-attack-proof.png)
 
 ---
 
@@ -34,11 +95,7 @@ All smart contracts are compiled to `wasm32v1-none` (`< 64 KB`), deployed to **S
 
 ---
 
-## 3-View Operational Console & Public HTTP API
-
-1. **`1. Risk Monitor`:** Starts with the instant 0ms **3-step Attack Story Strip** (`$10.69M` unprotected vault vs Tripbar-protected vault), followed by the live **Mainnet Horizon `USTRY`** SDEX 2% manipulation cost signage plate (fluctuating live with orderbook depth, observed as thin as `$58`–`$59` during off-peak liquidity), interactive depth/spread chart, and full `Tracked assets matrix` with `%` spreads, issuer flags (`CLAWBACK`, `REVOCABLE`, `AUTH`), and Soroban TTL meters.
-2. **`2. Policy Lab`:** Plain-English threshold & FailMode stress tester (**Emergency Freeze** `HaltReturnNone` vs **Lock Safe Price** `ClampToLastSafeTWAP`), live Soroban CLI + `PriceFeedClient` drop-in snippet, **Opt-In Freighter Self-Deploy** (`Deploy your own TripbarOracle` from live Testnet WASM hash `ee6c7dc2b74f96e87a3ebb090ccf2e51c02cfd3a7eb1cbaa41f0fd4b2bf7e177`, E2E verified instance `CBICDNZSL7373VWPCV52PD4NIS7DI4BJ3YMUEZ74I56D3MZIL243DPHY`), live **`Probe Guard API`**, and **`Run Keeper Check`** with SSRF-protected HTTPS webhook testing.
-3. **`3. Attack Proof`:** Interactive 3D Three.js switchgear anatomy rig (`Pause`/`Resume`, drag-to-orbit, 4 stages, `Preview trip`), gas-sponsored atomic 1-tx YieldBlox replay (zero wallet required), and collapsible **25-tx Verified Testnet proof ledger**.
+## Public HTTP API
 
 | Endpoint | Method | Purpose |
 | :--- | :--- | :--- |
