@@ -187,19 +187,20 @@ export function TripbarConsoleShell({
     void refreshTelemetry();
   }
 
-  function openPolicyForAsset(assetId: string) {
-    setPolicyAssetId(assetId);
-    setActiveView("policy");
-    if (typeof window !== "undefined") {
+  function handleSelectView(view: TripbarWorkspaceView) {
+    setActiveView(view);
+    if (typeof window !== "undefined" && typeof window.scrollTo === "function") {
       window.scrollTo({ top: 0, behavior: "auto" });
     }
   }
 
+  function openPolicyForAsset(assetId: string) {
+    setPolicyAssetId(assetId);
+    handleSelectView("policy");
+  }
+
   function openAttackProof() {
-    setActiveView("proof");
-    if (typeof window !== "undefined") {
-      window.scrollTo({ top: 0, behavior: "auto" });
-    }
+    handleSelectView("proof");
   }
 
   const assets = telemetry?.assets ?? [];
@@ -227,7 +228,7 @@ export function TripbarConsoleShell({
             chaosFeedId={chaosFeedId}
             isRefreshing={isRefreshing}
             activeView={activeView}
-            onSelectView={setActiveView}
+            onSelectView={handleSelectView}
             activeScenario={activeScenario}
             onRefresh={() => {
               void refreshTelemetry();
