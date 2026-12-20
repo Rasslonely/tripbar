@@ -1,0 +1,44 @@
+{
+  "name": "tripbar",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@11.18.0",
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "scripts": {
+    "demo": "tsx packages/cli/src/index.ts status && pnpm --filter web dev",
+    "bootstrap:testnet": "tsx scripts/bootstrap-testnet.ts",
+    "seed:testnet": "tsx scripts/seed-testnet-proofs.ts",
+    "probe:feeds": "tsx scripts/probe-live-feeds.ts",
+    "check:wasm": "tsx scripts/check-wasm-sizes.ts",
+    "build": "pnpm -r --if-present build",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit",
+    "lint": "biome check .",
+    "format": "biome check --write ."
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.4.0",
+    "@upstash/redis": "^1.41.1",
+    "zod": "^3.25.76"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.11",
+    "@phosphor-icons/react": "^2.1.10",
+    "@testing-library/dom": "^10.4.2",
+    "@testing-library/react": "^16.3.3",
+    "@tripbar/shared": "workspace:*",
+    "@tripbar/stellar-client": "workspace:*",
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "jsdom": "^26.1.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "tsx": "^4.23.16",
+    "typescript": "^5.9.3",
+    "vitest": "^4.1.12"
+  }
+}

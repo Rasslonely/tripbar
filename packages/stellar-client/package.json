@@ -1,0 +1,26 @@
+{
+  "name": "@tripbar/stellar-client",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./feeds": "./src/feeds.ts",
+    "./horizon-ttl": "./src/horizon-ttl.ts",
+    "./risk": "./src/risk.ts",
+    "./guard": "./src/guard.ts",
+    "./keeper": "./src/keeper.ts",
+    "./tx-builder": "./src/tx-builder.ts",
+    "./relayer": "./src/relayer.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.4.0",
+    "@tripbar/shared": "workspace:*",
+    "@upstash/redis": "^1.41.1",
+    "zod": "^3.25.76"
+  }
+}

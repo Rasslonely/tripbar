@@ -1,0 +1,96 @@
+name: Tripbar CI
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+
+jobs:
+  rust-soroban:
+    name: Rust & Soroban Protocol 30
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32v1-none
+          components: rustfmt, clippy
+
+      - name: Cache Cargo registry & target
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-cargo-${{ hashFiles('**/Cargo.lock') }}
+
+      - name: Setup pnpm & Node.js
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.18.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.12.0
+          cache: pnpm
+
+      - name: Install Stellar CLI 30.0.1
+        run: cargo install --locked stellar-cli --version 30.0.1
+
+      - name: Install Node dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Rust fmt check
+        run: cargo fmt --check
+
+      - name: Rust clippy check
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Rust unit & integration tests
+        run: cargo test --workspace
+
+      - name: Build Soroban WASMs (wasm32v1-none)
+        run: stellar contract build
+
+      - name: Assert Soroban WASM sizes (< 64 KB)
+        run: pnpm check:wasm
+
+  web-and-formal:
+    name: Formal Verification, Vitest & Next.js Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 11.18.0
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22.12.0
+          cache: pnpm
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Biome lint & format check
+        run: pnpm biome check .
+
+      - name: TypeScript typecheck
+        run: pnpm tsc --noEmit
+
+      - name: 6-property formal explicit-state verification
+        run: node verify/tripbar-invariants.check.mjs --json
+
+      - name: Vitest unit tests
+        run: pnpm vitest run tests/unit/
+
+      - name: Next.js production build
+        run: pnpm --filter web build

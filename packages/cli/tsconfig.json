@@ -1,0 +1,13 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": "../..",
+    "paths": {
+      "@tripbar/shared": ["packages/shared/src/index.ts"],
+      "@tripbar/shared/*": ["packages/shared/src/*"],
+      "@tripbar/stellar-client": ["packages/stellar-client/src/index.ts"],
+      "@tripbar/stellar-client/*": ["packages/stellar-client/src/*"]
+    }
+  },
+  "include": ["src/**/*.ts"]
+}

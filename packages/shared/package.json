@@ -1,0 +1,24 @@
+{
+  "name": "@tripbar/shared",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./config": "./src/config.ts",
+    "./schemas": "./src/schemas.ts",
+    "./normalize": "./src/normalize.ts",
+    "./state-machine": {
+      "types": "./src/state-machine.d.ts",
+      "default": "./src/state-machine.mjs"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "build": "tsc -p tsconfig.json --noEmit"
+  },
+  "dependencies": {
+    "@stellar/stellar-sdk": "17.4.0",
+    "zod": "^3.25.76"
+  }
+}

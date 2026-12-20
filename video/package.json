@@ -1,0 +1,27 @@
+{
+  "name": "tripbar-video",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "capture": "node scripts/capture-tripbar.mjs",
+    "sfx": "node scripts/generate-sfx.mjs",
+    "studio": "remotion studio src/index.ts",
+    "render": "remotion render src/index.ts TripbarUserflow out/tripbar-raw.mp4 --codec=h264 --crf=14 --pixel-format=yuv420p",
+    "master": "node scripts/master-ffmpeg.mjs",
+    "build:video": "node scripts/generate-sfx.mjs && node scripts/capture-tripbar.mjs && remotion render src/index.ts TripbarUserflow out/tripbar-raw.mp4 --codec=h264 --crf=14 --pixel-format=yuv420p && node scripts/master-ffmpeg.mjs"
+  },
+  "dependencies": {
+    "@remotion/cli": "4.0.550",
+    "@remotion/google-fonts": "4.0.550",
+    "react": "^19.2.0",
+    "react-dom": "^19.2.0",
+    "remotion": "4.0.550"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "@types/react": "^19.2.0",
+    "playwright-core": "^1.59.0",
+    "typescript": "^5.9.3"
+  }
+}

@@ -9,3 +9,8 @@ out/
 test_snapshots/
 *.log
 .DS_Store
+video/node_modules/
+video/out/
+video/public/captures/
+video/public/sfx/
+.vercel/

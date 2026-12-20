@@ -1,0 +1,23 @@
+{
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "baseUrl": ".",
+    "jsx": "react-jsx",
+    "paths": {
+      "@/*": ["apps/web/src/*"],
+      "@tripbar/shared": ["packages/shared/src/index.ts"],
+      "@tripbar/shared/*": ["packages/shared/src/*"],
+      "@tripbar/stellar-client": ["packages/stellar-client/src/index.ts"],
+      "@tripbar/stellar-client/*": ["packages/stellar-client/src/*"]
+    }
+  },
+  "include": [
+    "packages/**/*.ts",
+    "apps/web/src/**/*.ts",
+    "apps/web/src/**/*.tsx",
+    "tests/**/*.ts",
+    "tests/**/*.tsx",
+    "scripts/**/*.ts"
+  ],
+  "exclude": ["node_modules", "dist", ".next", "target"]
+}

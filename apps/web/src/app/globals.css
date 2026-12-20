@@ -1,0 +1,136 @@
+/* Hallmark · Wayfind */
+/* shape: app screen · genre: modern-minimal · theme: Wayfind (by request) · wayfind: platform · nav: switchgear-bar · footer: switchgear-manifest · hero: ink-plate-stage · posture: committed · contrast: pass · fold: pass · v2.0.0 */
+/* Hallmark · pre-emit critique: P9 H9 E8 S9 R9 V9 · weakest: E, compact header plate for fold visibility and elevate 3D switchgear geometry */
+@import "tailwindcss";
+@import "./tokens.css";
+@import "./base.css" layer(base);
+
+@layer components {
+  .wayfind-plate {
+    border-bottom: var(--rule-bar) solid var(--color-ink);
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+
+  .wayfind-plate .figure {
+    font-weight: var(--display-weight);
+    color: var(--color-accent-2);
+  }
+
+  .wayfind-stamp {
+    display: inline-flex;
+    align-items: center;
+    gap: var(--space-2xs);
+    border: var(--rule-hair) solid var(--color-rule);
+    padding: 1px 6px;
+    font-size: var(--text-xs);
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
+    white-space: nowrap;
+  }
+
+  .wayfind-meter-track {
+    height: 4px;
+    width: 80px;
+    overflow: hidden;
+    background: var(--color-paper-2);
+  }
+
+  .wayfind-meter-fill {
+    height: 100%;
+    width: 100%;
+    transform-origin: left center;
+    transition: transform var(--dur-short) var(--ease-out);
+  }
+
+  .wayfind-btn-primary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-xs);
+    min-height: 44px;
+    padding: var(--space-sm) var(--space-md);
+    border: var(--rule-bar) solid var(--color-accent);
+    background: var(--color-accent);
+    color: var(--color-accent-ink);
+    font-weight: var(--display-weight);
+    transition:
+      background-color var(--dur-micro) var(--ease-out),
+      color var(--dur-micro) var(--ease-out),
+      transform var(--dur-micro) var(--ease-out);
+  }
+
+  .wayfind-btn-primary:disabled {
+    border-color: var(--color-rule);
+    background: var(--color-paper-2);
+    color: var(--color-muted);
+    cursor: not-allowed;
+  }
+
+  .wayfind-btn-primary:hover:not(:disabled) {
+    background: var(--color-ink);
+    border-color: var(--color-ink);
+    color: var(--color-paper);
+  }
+
+  .wayfind-btn-primary:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .wayfind-btn-secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: var(--space-xs);
+    min-height: 44px;
+    padding: var(--space-sm) var(--space-md);
+    border: var(--rule-bar) solid var(--color-ink);
+    background: var(--color-paper-3);
+    color: var(--color-ink);
+    font-weight: 500;
+    transition:
+      background-color var(--dur-micro) var(--ease-out),
+      color var(--dur-micro) var(--ease-out),
+      transform var(--dur-micro) var(--ease-out);
+  }
+
+  .wayfind-btn-secondary:disabled {
+    border-color: var(--color-rule);
+    background: var(--color-paper-2);
+    color: var(--color-muted);
+    cursor: not-allowed;
+  }
+
+  .wayfind-btn-secondary:hover:not(:disabled) {
+    background: var(--color-ink);
+    color: var(--color-paper);
+  }
+
+  .wayfind-btn-secondary:active:not(:disabled) {
+    transform: translateY(1px);
+  }
+
+  .wayfind-input {
+    border: var(--rule-bar) solid var(--color-ink);
+    background: var(--color-paper-3);
+    color: var(--color-ink);
+    min-height: 44px;
+    padding: var(--space-xs) var(--space-sm);
+    transition: background-color var(--dur-micro) var(--ease-out);
+  }
+
+  .wayfind-input:focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  .wayfind-matrix th {
+    border-bottom: var(--rule-bar) solid var(--color-ink);
+    font-weight: 500;
+    color: var(--color-muted);
+  }
+
+  .wayfind-matrix td {
+    border-bottom: var(--rule-hair) solid var(--color-rule);
+  }
+}
