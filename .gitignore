@@ -13,5 +13,8 @@ video/node_modules/
 video/out/
 video/public/captures/
 video/public/sfx/
+video/public/vo/
 video/DEMO_SCRIPT_LOCAL.md
 .vercel/
+*.tsbuildinfo
+docs/Tripbar_recordly.mp4
