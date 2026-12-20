@@ -34,6 +34,21 @@ All smart contracts are compiled to `wasm32v1-none` (`< 64 KB`), deployed to **S
 
 ---
 
+## 3-View Operational Console & Public HTTP API
+
+1. **`1. Risk Monitor`:** Starts with the instant 0ms **3-step Attack Story Strip** (`$10.69M` unprotected vault vs Tripbar-protected vault), followed by the live **`$58`–`$59` USTRY** SDEX 2% manipulation cost signage plate, interactive depth/spread chart, and full `Tracked assets matrix` with `%` spreads, issuer flags (`CLAWBACK`, `REVOCABLE`, `AUTH`), and Soroban TTL meters.
+2. **`2. Policy Lab`:** Plain-English threshold & FailMode stress tester (**Emergency Freeze** `HaltReturnNone` vs **Lock Safe Price** `ClampToLastSafeTWAP`), live Soroban CLI + `PriceFeedClient` drop-in snippet, **Opt-In Freighter Self-Deploy** (`Deploy your own TripbarOracle` from live Testnet WASM hash `ee6c7dc2b74f96e87a3ebb090ccf2e51c02cfd3a7eb1cbaa41f0fd4b2bf7e177`, E2E verified instance `CBICDNZSL7373VWPCV52PD4NIS7DI4BJ3YMUEZ74I56D3MZIL243DPHY`), live **`Probe Guard API`**, and **`Run Keeper Check`** with SSRF-protected HTTPS webhook testing.
+3. **`3. Attack Proof`:** Interactive 3D Three.js switchgear anatomy rig (`Pause`/`Resume`, drag-to-orbit, 4 stages, `Preview trip`), gas-sponsored atomic 1-tx YieldBlox replay (zero wallet required), and collapsible **25-tx Verified Testnet proof ledger**.
+
+| Endpoint | Method | Purpose |
+| :--- | :--- | :--- |
+| `/api/telemetry` | `GET` | Live multi-source telemetry snapshot (`Reflector`, `CoinGecko`/`Kraken` spot fallback, Horizon SDEX/flags, Soroban TTLs) |
+| `/api/v1/guard/{asset}` | `GET` | Public CORS-enabled machine-readable risk verdict (`SAFE` / `CAUTION` / `HALT`) for AI agents and DeFi routers |
+| `/api/cron/keeper` | `GET` / `POST` | Active keeper scan + optional permissionless `record_checkpoint` (`GET` with `CRON_SECRET`) or SSRF-safe HTTPS webhook test (`POST`) |
+| `/api/sandbox/replay` | `POST` | Gas-sponsored Testnet atomic replay (`YIELD_BLOX_100X`, `STALE_FEED`, `RESET`) on `TripbarChaosFeed` + `TripbarBlendProbe` |
+
+---
+
 ## How Tripbar Differs
 
 | Capability | **`Tripbar`** | `soroban-oracle-safety` | `Templar-Protocol` | `script3/sep-40-oracle` |

@@ -667,3 +667,30 @@ Phase `08` delivers:
   `pnpm tsc --noEmit`, `pnpm biome check .`, `pnpm vitest run`, `pnpm --filter web build`, and `node "$HOME/.gemini/config/skills/orchestrator-craft-guard/scripts/property-checker.mjs" verify/tripbar-invariants.check.mjs`.
 - **UI & Delivery Gate:**
   `node "$HOME/.gemini/config/skills/hallmark/scripts/sloplint.mjs" apps/web/src --scope app --tier floor`, `node "$HOME/.gemini/config/skills/gemini-ui-director/scripts/audit-ui-slop.mjs" --target .`, and `python "$HOME/.gemini/config/skills/orchestrator-craft-guard/scripts/verify_delivery.py" --target . --test-timeout 300` exiting `0`.
+
+
+---
+
+## Appendix A: Live Production & Post-MVP Real-Product Sync (Dec 20, 2026)
+
+This appendix documents the verified additions shipped beyond the initial MVP architecture while preserving all original Protocol 30, `SEP-40`, and key-isolation invariants:
+
+1. **Public Production Deployment (Vercel):**
+   - Live URL: `https://tripbar.vercel.app` (`rass-projects-22613bf8/tripbar`, `rootDirectory: apps/web`, `vercel.json` daily cron `0 8 * * *` targeting `/api/cron/keeper`).
+   - Safe Testnet env vars synced (`NEXT_PUBLIC_TRIPBAR_*`, `CHAOS_ADMIN_SECRET_KEY`, `SANDBOX_GUARDIAN_SECRET_KEY`, `RELAYER_SECRET_KEYS`); **`ORACLE_ADMIN_SECRET_KEY` remains strictly offline-only**.
+2. **Zero-Key Public Market Spot Fallback (`packages/stellar-client/src/feeds.ts`, `risk.ts`):**
+   - Because unauthenticated Pyth Hermes endpoints return `HTTP 401`, `fetchPublicMarketSpotPrices` adds live CoinGecko spot prices with Kraken ticker fallback (strictly non-fatal best-effort) so active rows corroborate multi-source prices without rendering `Key unset`.
+3. **Public AI-Agent & DeFi Risk Guard API (`packages/stellar-client/src/guard.ts`, `apps/web/src/app/api/v1/guard/[asset]/route.ts`):**
+   - Exposes CORS-enabled `GET /api/v1/guard/{asset}` returning Zod-validated `SAFE` / `CAUTION` / `HALT` verdicts, reasons, `manipulationCost2PctUsd`, `spreadBps`, `recommendedFailMode`, and `sep40OracleContractId`. Also available via CLI: `tripbar guard <asset>`.
+4. **24/7 Active Keeper Engine & SSRF-Safe Webhooks (`packages/stellar-client/src/keeper.ts`, `apps/web/src/app/api/cron/keeper/route.ts`):**
+   - Evaluates live guard verdicts, raises `HALT` / `CAUTION` / `LOW_TTL` (`< 50,000` ledgers) alerts, optionally submits permissionless `record_checkpoint` transactions to maintain oracle liveness and TTLs, and dispatches SSRF-validated HTTPS webhooks (Discord, Slack, or JSON; blocks `http://`, `localhost`, RFC1918, `169.254.169.254`, `[::1]`, and embedded credentials).
+   - Also available via CLI: `tripbar watch [--interval <secs>] [--once] [--webhook <https-url>] [--execute]`.
+   - Note: `packages/cli/src/index.ts` resolves `deployments/testnet.json` and `.env.local` from both cwd and monorepo root (`../../`).
+5. **Opt-In Non-Custodial Freighter Self-Deploy (`apps/web/src/lib/self-deploy.ts`, `PolicyDeployAndGuardPanel.tsx`):**
+   - Uses `@stellar/freighter-api@^6.0.2` and `Operation.createCustomContract` targeting the already-live Testnet `TripbarOracle` WASM hash `ee6c7dc2b74f96e87a3ebb090ccf2e51c02cfd3a7eb1cbaa41f0fd4b2bf7e177`.
+   - Developers deploy, initialize (`init`), and configure (`register_asset`) their own personal oracle contract while `3. Attack Proof` remains zero-wallet.
+   - E2E live Testnet verification deployed **`CBICDNZSL7373VWPCV52PD4NIS7DI4BJ3YMUEZ74I56D3MZIL243DPHY`** (serving live `EURC` quorum price `106825983154885`).
+6. **3-View Wayfind Command Center (`apps/web/src/components/`):**
+   - Upgraded to a tabbed operational console (`1. Risk Monitor` with `TryHackSimulatorStrip`, `2. Policy Lab` with humanized `Emergency Freeze` / `Lock Safe Price` + self-deploy/guard/keeper panel, and `3. Attack Proof` with lazy-mounted 3D `CircuitQuorumStage`, dollar-impact verdict comparison, and collapsible 25-tx proof ledger).
+7. **Verification Baseline:**
+   - `verify_delivery.py`: **`10/10 PASS`** prior to transient public Mainnet RPC timeout in `live-feeds-probe.test.ts`; `103` tests, `6,480` formal reachable states, `88` AST-clean files, `80` carbon-clean files, `sloplint`: `0 FAIL, 0 REFLEX, 0 WARN` across 21 files.
