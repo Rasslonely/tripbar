@@ -220,21 +220,23 @@ export function TripbarConsoleShell({
   return (
     <MotionConfig reducedMotion="user">
       <div ref={rootRef} className="min-h-[100dvh] flex flex-col bg-paper text-ink">
-        <HeaderStatusBar
-          telemetry={telemetry}
-          oracleId={oracleId}
-          chaosFeedId={chaosFeedId}
-          isRefreshing={isRefreshing}
-          activeView={activeView}
-          onSelectView={setActiveView}
-          activeScenario={activeScenario}
-          onRefresh={() => {
-            void refreshTelemetry();
-          }}
-        />
+        <div className="sticky top-0 z-40">
+          <HeaderStatusBar
+            telemetry={telemetry}
+            oracleId={oracleId}
+            chaosFeedId={chaosFeedId}
+            isRefreshing={isRefreshing}
+            activeView={activeView}
+            onSelectView={setActiveView}
+            activeScenario={activeScenario}
+            onRefresh={() => {
+              void refreshTelemetry();
+            }}
+          />
 
-        <div aria-hidden="true" className="h-[3px] w-full bg-rule overflow-hidden">
-          <div ref={pulseBarRef} className="h-full w-full bg-accent" />
+          <div aria-hidden="true" className="h-[3px] w-full bg-rule overflow-hidden">
+            <div ref={pulseBarRef} className="h-full w-full bg-accent" />
+          </div>
         </div>
 
         <main id="main-content" className="flex-1">
