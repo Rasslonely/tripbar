@@ -2,6 +2,7 @@
 
 **Drop-in Protocol 30 (`soroban-sdk = "30.0.0"`, `wasm32v1-none`) multi-oracle `SEP-40` circuit breaker and live SDEX / RWA / TTL risk plane that snaps shut before a thin-book price spike drains your Stellar lending pool.**
 
+[![CI](https://github.com/Rasslonely/tripbar/actions/workflows/ci.yml/badge.svg?branch=master)](https://github.com/Rasslonely/tripbar/actions/workflows/ci.yml)
 [![Live Console](https://img.shields.io/badge/Live_Demo-tripbar.vercel.app-2553F3?style=flat-square)](https://tripbar.vercel.app)
 [![Guard API](https://img.shields.io/badge/Guard_API-SAFE%20%2F%20CAUTION%20%2F%20HALT-0B7A4B?style=flat-square)](https://tripbar.vercel.app/api/v1/guard/USTRY)
 [![Stellar Protocol 30](https://img.shields.io/badge/Stellar-Protocol_30_Testnet-1B1F2A?style=flat-square)](https://stellar.expert/explorer/testnet/contract/CAB7KULTOZW7ZM7KXU3DBT7VNYCYV6QKFAAAMMQYI6TAL7PGUHX4LSCU)
@@ -104,6 +105,15 @@ All smart contracts are compiled to `wasm32v1-none` (`< 64 KB`), deployed to **S
 | `/api/cron/keeper` | `GET` / `POST` | Active keeper scan + optional permissionless `record_checkpoint` (`GET` with `CRON_SECRET`) or SSRF-safe HTTPS webhook test (`POST`) |
 | `/api/sandbox/replay` | `POST` | Gas-sponsored Testnet atomic replay (`YIELD_BLOX_100X`, `STALE_FEED`, `RESET`) on `TripbarChaosFeed` + `TripbarBlendProbe` |
 
+### Drop-In Integration Examples (`examples/`)
+
+- **Zero-dependency AI Agent / Router pre-trade gate:** Run live against production or localhost (`SAFE` → `ALLOW_TRADE`, `CAUTION` → `REDUCE_LIMIT_OR_REVIEW`, `HALT` → `ABORT_TRANSACTION`):
+  ```bash
+  node examples/guard-agent-gate.mjs
+  ```
+- **Soroban Protocol 30 lending pool consumer:** See [`examples/blend-sep40-consumer.rs`](examples/blend-sep40-consumer.rs) for how a Blend v2.1 pool drops in `TripbarOracle` via standard `SEP-40` `PriceFeedClient::lastprice(&asset)` with fail-closed `OracleCircuitHalted` abort behavior.
+- **Pinned `TripbarOracle` Testnet WASM Hash:** `ee6c7dc2b74f96e87a3ebb090ccf2e51c02cfd3a7eb1cbaa41f0fd4b2bf7e177` (reproducible with `rust-toolchain.toml` targeting `wasm32v1-none`).
+
 ---
 
 ## How Tripbar Differs
@@ -129,6 +139,7 @@ All smart contracts are compiled to `wasm32v1-none` (`< 64 KB`), deployed to **S
 - **Explicit Testnet Attack Sandbox (`TripbarChaosFeed`):** Because live Reflector and Pyth feeds cannot (and must not) be manipulated in public demos, interactive **YieldBlox 100x Spike** and **Stale Feed** replays execute real Stellar Testnet transactions that spike **`TripbarChaosFeed` (`CA2CH...`)**, trigger permissionless `TripbarOracle::check_and_trip()`, and verify borrow halts on **`TripbarBlendProbe` (`CBEJT...`)**. The UI isolates live feeds from sandbox controls with explicit `Testnet attack sandbox` badging.
 - **`$0` Zero-Key Disclosure (`UNCONFIGURED`):** Pyth Hermes public unauthenticated endpoints return HTTP `401` on this runtime environment, and `MAINNET_REDSTONE_ORACLE_ID` is empty unless configured. Rather than faking fallback prices, unconfigured feeds render cleanly as `UNCONFIGURED` (`pythPrice1e14: null`), or accept an optional `PYTH_API_KEY` in server env.
 - **What's Built vs. What's Next:** Mainnet deployments with real user funds, user accounts/OAuth, governance voting, and PagerDuty webhooks are intentionally out of scope for this hackathon slice. Testnet relayer execution uses OpenZeppelin Channels Testnet (`OZ_CHANNELS_API_KEY`) or a 3-account Friendbot Testnet channel pool (`RELAYER_SECRET_KEYS`) stored strictly server-side; `ORACLE_ADMIN_SECRET_KEY` is offline-only (`scripts/bootstrap-testnet.ts`) and never referenced by web routes or browser bundles.
+- **Build Timeline & Originality Disclosure:** Initial commit `e09259b` (Dec 14, 2026 morning UTC) contained only architectural planning specs and base CSS tokens. **100% of Soroban contracts, API routes, CLI tooling, the 3-view operational console, verification suites, and live Stellar Testnet deployments** were authored and deployed within the official Dec 14–29, 2026 Stellar Hacks: Full Orbit window.
 
 ---
 
@@ -142,7 +153,7 @@ cp .env.example .env.local
 ```
 
 ### 2. Prerequisites & Install
-- **Node.js** `>= 22.12` and **`pnpm`** `11.18.0`
+- **Node.js** `>= 22.13` and **`pnpm`** `11.18.0`
 - *(Optional, for rebuilding/testing Rust contracts)* **Rust** stable with `wasm32v1-none` target & **`stellar-cli 30.0.1`**
 
 ```bash

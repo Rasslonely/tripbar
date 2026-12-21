@@ -36,11 +36,18 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22.12.0
+          node-version: "22.14.0"
           cache: pnpm
 
-      - name: Install Stellar CLI 30.0.1
-        run: cargo install --locked stellar-cli --version 30.0.1
+      - name: Install Stellar CLI 30.0.1 (prebuilt Linux binary)
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl -fsSL --retry 3 --max-time 60 \
+            https://github.com/stellar/stellar-cli/releases/download/v30.0.1/stellar-cli-30.0.1-x86_64-unknown-linux-gnu.tar.gz \
+            | tar -xz -C "$HOME/.local/bin" stellar
+          chmod +x "$HOME/.local/bin/stellar"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          "$HOME/.local/bin/stellar" --version
 
       - name: Install Node dependencies
         run: pnpm install --frozen-lockfile
@@ -74,7 +81,7 @@ jobs:
 
       - uses: actions/setup-node@v4
         with:
-          node-version: 22.12.0
+          node-version: "22.14.0"
           cache: pnpm
 
       - name: Install dependencies

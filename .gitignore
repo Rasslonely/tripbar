@@ -18,3 +18,10 @@ video/DEMO_SCRIPT_LOCAL.md
 .vercel/
 *.tsbuildinfo
 docs/Tripbar_recordly.mp4
+AGENTS.md
+.agents/
+.planning/
+.hallmark/
+skills-lock.json
+docs/TRIPBAR_GOD_TIER_SPEC.md
+docs/IMPLEMENTATION_SLICES.md
