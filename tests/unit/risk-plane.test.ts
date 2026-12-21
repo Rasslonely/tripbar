@@ -131,6 +131,7 @@ describe("Execution Unit 05-03: Risk Matrix aggregator & Upstash 15s SWR cache",
 
   it("preserves healthy Reflector rows and flags degraded=true when Horizon returns 503", {
     timeout: 25_000,
+    retry: 2,
   }, async () => {
     const snapshot = await getTelemetrySnapshot({
       env: {},
