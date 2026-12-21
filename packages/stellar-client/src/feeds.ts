@@ -1,8 +1,10 @@
 import {
   Account,
+  Address,
   Contract,
   Keypair,
   Networks,
+  nativeToScVal,
   rpc,
   scValToNative,
   TransactionBuilder,
@@ -479,6 +481,180 @@ export async function fetchOptionalRedstonePrice(opts: {
     ...(opts.timeoutMs !== undefined ? { timeoutMs: opts.timeoutMs } : {}),
   });
   return results[0] ?? degradedFeed(opts.symbol, "REDSTONE_EMPTY_RESULT");
+}
+
+const DEFAULT_REDSTONE_BATCH_SYMBOLS = ["XLM", "USDC", "BTC", "ETH", "USTRY"] as const;
+const REDSTONE_DECIMALS = 8;
+
+function parseRedstoneInteger(value: unknown): bigint | null {
+  if (typeof value === "bigint") return value;
+  if (typeof value === "number" && Number.isInteger(value)) return BigInt(value);
+  if (typeof value === "string" && /^-?\d+$/.test(value)) return BigInt(value);
+  return null;
+}
+
+/**
+ * Fetches live Mainnet RedStone prices using two parallel read-only Soroban RPC simulations ($0, zero API key):
+ * 1) Multi-feed adapter `read_price_data` batch call (8 decimals, ms timestamp) for XLM/USDC/BTC/ETH/USTRY.
+ * 2) SEP-40 wrapper `decimals` + `lastprice(Asset::Stellar(EURC_SAC))` for EURC.
+ */
+export async function fetchMainnetRedstonePrices(opts: {
+  readonly rpcUrl: string;
+  readonly multiFeedAdapterId: string;
+  readonly sep40WrapperId: string;
+  readonly eurcMainnetSacId: string;
+  readonly batchSymbols?: readonly string[];
+  readonly networkPassphrase?: string;
+  readonly timeoutMs?: number;
+}): Promise<readonly FeedReading[]> {
+  const batchSymbols = opts.batchSymbols ?? DEFAULT_REDSTONE_BATCH_SYMBOLS;
+  const allSymbols = [...batchSymbols, "EURC"];
+  const timeoutMs = opts.timeoutMs ?? DEFAULT_RPC_TIMEOUT_MS;
+  const networkPassphrase = opts.networkPassphrase ?? Networks.PUBLIC;
+
+  let server: rpc.Server;
+  try {
+    server = new rpc.Server(opts.rpcUrl, {
+      allowHttp: opts.rpcUrl.startsWith("http://"),
+    });
+  } catch (error) {
+    const msg = error instanceof Error ? error.message : String(error);
+    return allSymbols.map((symbol) => degradedFeed(symbol, `REDSTONE_RPC_INIT_FAILED: ${msg}`));
+  }
+
+  const simAccount = new Account(Keypair.random().publicKey(), "0");
+
+  const readBatch = async (): Promise<readonly FeedReading[]> => {
+    if (batchSymbols.length === 0) {
+      return [];
+    }
+    try {
+      const adapter = new Contract(opts.multiFeedAdapterId);
+      const batchArg = xdr.ScVal.scvVec(
+        batchSymbols.map((sym) => nativeToScVal(sym, { type: "string" })),
+      );
+      const tx = new TransactionBuilder(simAccount, {
+        fee: "100",
+        networkPassphrase,
+      })
+        .addOperation(adapter.call("read_price_data", batchArg))
+        .setTimeout(30)
+        .build();
+
+      const sim = await withTimeout(
+        server.simulateTransaction(tx),
+        timeoutMs,
+        "redstone_read_price_data",
+      );
+      if (rpc.Api.isSimulationError(sim) || !sim.result) {
+        return batchSymbols.map((symbol) => degradedFeed(symbol, "REDSTONE_SIMULATION_ERROR"));
+      }
+
+      const decoded = scValToNative(sim.result.retval);
+      if (!Array.isArray(decoded) || decoded.length !== batchSymbols.length) {
+        return batchSymbols.map((symbol) => degradedFeed(symbol, "REDSTONE_MALFORMED_BATCH"));
+      }
+
+      return batchSymbols.map((symbol, idx) => {
+        const entry = decoded[idx];
+        if (entry === null || entry === undefined || typeof entry !== "object") {
+          return degradedFeed(symbol, "REDSTONE_ENTRY_INVALID");
+        }
+        const rec = entry as Record<string, unknown>;
+        const rawPrice = parseRedstoneInteger(rec.price);
+        const rawTsMs = parseRedstoneInteger(rec.package_timestamp);
+        if (rawPrice === null || rawPrice <= 0n || rawTsMs === null || rawTsMs <= 0n) {
+          return degradedFeed(symbol, "REDSTONE_NON_POSITIVE_DATA");
+        }
+        try {
+          const price1e14 = normalizePriceTo1e14(rawPrice, REDSTONE_DECIMALS);
+          return {
+            ok: true,
+            status: "LIVE",
+            symbol,
+            price1e14,
+            usdPrice: price1e14ToUsdNumber(price1e14),
+            timestamp: Math.floor(Number(rawTsMs) / 1000),
+            reason: null,
+          };
+        } catch (error) {
+          const msg = error instanceof Error ? error.message : String(error);
+          return degradedFeed(symbol, `REDSTONE_NORMALIZE_FAILED: ${msg}`);
+        }
+      });
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      return batchSymbols.map((symbol) => degradedFeed(symbol, `REDSTONE_RPC_FAILED: ${msg}`));
+    }
+  };
+
+  const readEurcSep40 = async (): Promise<FeedReading> => {
+    try {
+      const wrapper = new Contract(opts.sep40WrapperId);
+      const decTx = new TransactionBuilder(simAccount, {
+        fee: "100",
+        networkPassphrase,
+      })
+        .addOperation(wrapper.call("decimals"))
+        .setTimeout(30)
+        .build();
+      const assetScVal = xdr.ScVal.scvVec([
+        xdr.ScVal.scvSymbol("Stellar"),
+        Address.fromString(opts.eurcMainnetSacId).toScVal(),
+      ]);
+      const priceTx = new TransactionBuilder(simAccount, {
+        fee: "100",
+        networkPassphrase,
+      })
+        .addOperation(wrapper.call("lastprice", assetScVal))
+        .setTimeout(30)
+        .build();
+
+      const [decSim, priceSim] = await Promise.all([
+        withTimeout(server.simulateTransaction(decTx), timeoutMs, "redstone_sep40_decimals"),
+        withTimeout(
+          server.simulateTransaction(priceTx),
+          timeoutMs,
+          "redstone_sep40_lastprice_eurc",
+        ),
+      ]);
+
+      if (rpc.Api.isSimulationError(decSim) || !decSim.result) {
+        return degradedFeed("EURC", "REDSTONE_DECIMALS_SIMULATION_FAILED");
+      }
+      const decodedDecimals = scValToNative(decSim.result.retval);
+      const decimals =
+        typeof decodedDecimals === "number" ? decodedDecimals : Number(decodedDecimals);
+      if (!Number.isInteger(decimals) || decimals < 0 || decimals > 36) {
+        return degradedFeed("EURC", `REDSTONE_INVALID_DECIMALS_${String(decodedDecimals)}`);
+      }
+
+      if (rpc.Api.isSimulationError(priceSim) || !priceSim.result) {
+        return degradedFeed("EURC", "REDSTONE_EURC_SIMULATION_FAILED");
+      }
+      const parsed = parsePriceData(scValToNative(priceSim.result.retval));
+      if (!parsed || parsed.price <= 0n) {
+        return degradedFeed("EURC", "REDSTONE_EURC_RETURNED_NONE");
+      }
+
+      const price1e14 = normalizePriceTo1e14(parsed.price, decimals);
+      return {
+        ok: true,
+        status: "LIVE",
+        symbol: "EURC",
+        price1e14,
+        usdPrice: price1e14ToUsdNumber(price1e14),
+        timestamp: parsed.timestamp,
+        reason: null,
+      };
+    } catch (error) {
+      const msg = error instanceof Error ? error.message : String(error);
+      return degradedFeed("EURC", `REDSTONE_EURC_RPC_FAILED: ${msg}`);
+    }
+  };
+
+  const [batchResults, eurcResult] = await Promise.all([readBatch(), readEurcSep40()]);
+  return [...batchResults, eurcResult];
 }
 
 export interface MarketSpotReading extends FeedReadingSuccess {

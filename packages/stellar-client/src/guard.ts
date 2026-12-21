@@ -93,9 +93,20 @@ export function evaluateAssetGuard(
       `Thin SDEX 2% manipulation cost ($${Math.round(asset.sdexTwoPercentDepthUsd).toLocaleString("en-US")} < $1,000).`,
     );
   }
+  const hasSingleOnChainLeg =
+    asset.reflectorUsd === null &&
+    asset.redstoneUsd !== undefined &&
+    asset.redstoneUsd !== null &&
+    !asset.onChainProtected;
+
   if (asset.feedStatus === "UNCONFIGURED") {
     escalate("CAUTION");
     reasons.push("No live secondary SEP-40 price feed bound on-chain.");
+  } else if (hasSingleOnChainLeg) {
+    escalate("CAUTION");
+    reasons.push(
+      "Single on-chain oracle leg (RedStone Mainnet); no secondary SEP-40 quorum bound.",
+    );
   }
   if (asset.issuerFlags.authClawbackEnabled) {
     escalate("CAUTION");
@@ -115,24 +126,37 @@ export function evaluateAssetGuard(
   const thinOrClawback =
     (asset.sdexTwoPercentDepthUsd !== null && asset.sdexTwoPercentDepthUsd < DEPTH_CAUTION_USD) ||
     asset.issuerFlags.authClawbackEnabled ||
-    asset.feedStatus === "UNCONFIGURED";
+    asset.feedStatus === "UNCONFIGURED" ||
+    hasSingleOnChainLeg;
 
   const recommendedFailMode: FailMode = thinOrClawback ? "HaltReturnNone" : "ClampToLastSafeTWAP";
   const recommendedMaxDeviationBps = STABLE_OR_RWA_SYMBOLS.has(asset.code.toUpperCase())
     ? 150
     : 300;
 
+  const priceUsd = asset.reflectorUsd ?? asset.redstoneUsd ?? null;
+
   const referencePriceUsd =
-    asset.pythUsd ?? asset.secondaryReflectorUsd ?? asset.marketSpotUsd ?? null;
+    asset.reflectorUsd === null
+      ? null
+      : (asset.pythUsd ??
+        asset.redstoneUsd ??
+        asset.secondaryReflectorUsd ??
+        asset.marketSpotUsd ??
+        null);
 
   const referenceSource =
-    asset.pythUsd !== null
-      ? "Pyth Hermes"
-      : asset.secondaryReflectorUsd !== undefined && asset.secondaryReflectorUsd !== null
-        ? (asset.secondarySourceLabel ?? "Reflector Cross-Network")
-        : asset.marketSpotUsd !== undefined && asset.marketSpotUsd !== null
-          ? (asset.marketSpotSourceLabel ?? "Public Spot")
-          : null;
+    asset.reflectorUsd === null
+      ? null
+      : asset.pythUsd !== null
+        ? "Pyth Hermes"
+        : asset.redstoneUsd !== undefined && asset.redstoneUsd !== null
+          ? "RedStone Mainnet"
+          : asset.secondaryReflectorUsd !== undefined && asset.secondaryReflectorUsd !== null
+            ? (asset.secondarySourceLabel ?? "Reflector Cross-Network")
+            : asset.marketSpotUsd !== undefined && asset.marketSpotUsd !== null
+              ? (asset.marketSpotSourceLabel ?? "Public Spot")
+              : null;
 
   const onChainProtected =
     typeof asset.onChainProtected === "boolean"
@@ -146,7 +170,7 @@ export function evaluateAssetGuard(
     reasons,
     recommendedFailMode,
     recommendedMaxDeviationBps,
-    priceUsd: asset.reflectorUsd,
+    priceUsd,
     referencePriceUsd,
     referenceSource,
     spreadBps: asset.spreadBps,

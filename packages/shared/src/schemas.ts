@@ -53,6 +53,7 @@ export const AssetRiskReportSchema = z.object({
   chaosPrice1e14: BigIntStringSchema.nullable(),
   reflectorUsd: z.number().finite().nonnegative().nullable(),
   pythUsd: z.number().finite().nonnegative().nullable(),
+  redstoneUsd: z.number().finite().nonnegative().nullable().optional(),
   spreadBps: z.number().int().nonnegative().nullable(),
   sdexTwoPercentDepthUsd: z.number().finite().nonnegative().nullable(),
   issuerFlags: IssuerFlagsSchema,

@@ -81,8 +81,8 @@ function formatUsdCell(usd: number | null): string {
 function formatStatusTable(snapshot: TelemetryResponse): string {
   const lines: string[] = [
     `=== TRIPBAR LIVE RISK MATRIX (Testnet Ledger #${String(snapshot.latestTestnetLedger)} | Cache: ${snapshot.cacheStatus} | Degraded: ${String(snapshot.degraded)}) ===`,
-    "Asset               Reflector     Spread(bps)  SDEX 2% Depth   RWA Flags             TTL(ledgers)  Circuit",
-    "------------------  ------------  -----------  -------------   --------------------  ------------  ----------------",
+    "Asset               Reflector     RedStone      Spread(bps)  SDEX 2% Depth   RWA Flags             TTL(ledgers)  Circuit",
+    "------------------  ------------  ------------  -----------  -------------   --------------------  ------------  ----------------",
   ];
 
   for (const row of snapshot.assets) {
@@ -102,6 +102,7 @@ function formatStatusTable(snapshot: TelemetryResponse): string {
       [
         row.id.slice(0, 18).padEnd(18),
         formatUsdCell(row.reflectorUsd).padEnd(12),
+        formatUsdCell(row.redstoneUsd ?? null).padEnd(12),
         spreadStr.padEnd(11),
         depthStr.padEnd(13),
         flagStr.slice(0, 20).padEnd(20),

@@ -80,6 +80,46 @@ describe("Tahap 1 & 2: Guard API, SSRF-safe Keeper Webhooks, Public Market Spot 
     expect(ustry.recommendedMaxDeviationBps).toBe(150);
     expect(ustry.reasons.some((r) => r.includes("$59"))).toBe(true);
 
+    const safeWithRedstone = evaluateAssetGuard(
+      makeAsset({
+        redstonePrice1e14: "11980000000000",
+        redstoneUsd: 0.1198,
+      }),
+      ctx,
+    );
+    expect(safeWithRedstone.verdict).toBe("SAFE");
+    expect(safeWithRedstone.referenceSource).toBe("RedStone Mainnet");
+    expect(safeWithRedstone.referencePriceUsd).toBeCloseTo(0.1198, 4);
+
+    const ustryRedstone = evaluateAssetGuard(
+      makeAsset({
+        id: "USTRY:GCRYUGD5NVARGXT56XEZI5CIFCQETYHAPQQTHO2O3IQZTHDH4LATMYWC",
+        code: "USTRY",
+        reflectorPrice1e14: null,
+        reflectorUsd: null,
+        redstonePrice1e14: "108420000000000",
+        redstoneUsd: 1.0842,
+        sdexTwoPercentDepthUsd: 57,
+        feedStatus: "LIVE",
+        primarySourceLabel: "RedStone Mainnet",
+        secondaryReflectorUsd: null,
+        secondarySourceLabel: null,
+        onChainProtected: false,
+        issuerFlags: {
+          authRequired: true,
+          authRevocable: true,
+          authClawbackEnabled: true,
+        },
+      }),
+      ctx,
+    );
+    expect(ustryRedstone.verdict).toBe("CAUTION");
+    expect(ustryRedstone.priceUsd).toBeCloseTo(1.0842, 4);
+    expect(ustryRedstone.referencePriceUsd).toBeNull();
+    expect(ustryRedstone.referenceSource).toBeNull();
+    expect(ustryRedstone.recommendedFailMode).toBe("HaltReturnNone");
+    expect(ustryRedstone.reasons.some((r) => r.includes("RedStone Mainnet"))).toBe(true);
+
     const halted = evaluateAssetGuard(
       makeAsset({
         circuitTripped: true,

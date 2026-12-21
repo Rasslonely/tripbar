@@ -1,6 +1,7 @@
 import { loadPublicConfig } from "@tripbar/shared/config";
 import {
   DEFAULT_FEED_TIMEOUT_MS,
+  fetchMainnetRedstonePrices,
   fetchOptionalRedstonePrice,
   fetchPythPrices,
   fetchReflectorPrices,
@@ -200,5 +201,39 @@ describe("Execution Unit 05-01: Reflector SEP-40 & Pyth Hermes live feed readers
     expect(eur?.ok ? eur.price1e14 : 0n).toBeGreaterThan(0n);
     expect(missing?.status).toBe("DEGRADED");
     expect(missing?.ok).toBe(false);
+  });
+
+  it("reads live Mainnet RedStone multi-feed batch + EURC SEP-40 wrapper and degrades cleanly on unreachable RPC", {
+    timeout: 25_000,
+    retry: 2,
+  }, async () => {
+    const cfg = loadPublicConfig({});
+    const live = await fetchMainnetRedstonePrices({
+      rpcUrl: cfg.urls.pubnetRpc,
+      multiFeedAdapterId: cfg.mainnetRedstone.multiFeedAdapterId,
+      sep40WrapperId: cfg.mainnetRedstone.sep40WrapperId,
+      eurcMainnetSacId: cfg.mainnetRedstone.eurcMainnetSacId,
+      timeoutMs: 10_000,
+    });
+
+    expect(live).toHaveLength(6);
+    for (const symbol of ["XLM", "USDC", "BTC", "ETH", "USTRY", "EURC"] as const) {
+      const cell = live.find((item) => item.symbol === symbol);
+      expect(cell?.status, `${symbol} RedStone status`).toBe("LIVE");
+      expect(cell?.ok ? cell.price1e14 : 0n).toBeGreaterThan(0n);
+    }
+
+    const degraded = await fetchMainnetRedstonePrices({
+      rpcUrl: "http://127.0.0.1:1",
+      multiFeedAdapterId: cfg.mainnetRedstone.multiFeedAdapterId,
+      sep40WrapperId: cfg.mainnetRedstone.sep40WrapperId,
+      eurcMainnetSacId: cfg.mainnetRedstone.eurcMainnetSacId,
+      timeoutMs: 1_500,
+    });
+    expect(degraded).toHaveLength(6);
+    for (const cell of degraded) {
+      expect(cell.ok).toBe(false);
+      expect(cell.status).toBe("DEGRADED");
+    }
   });
 });

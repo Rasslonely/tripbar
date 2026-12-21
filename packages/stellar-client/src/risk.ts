@@ -33,6 +33,7 @@ import {
   DEFAULT_FEED_TIMEOUT_MS,
   DEFAULT_RPC_TIMEOUT_MS,
   type FeedReading,
+  fetchMainnetRedstonePrices,
   fetchOptionalRedstonePrice,
   fetchPublicMarketSpotPrices,
   fetchPythPrices,
@@ -307,13 +308,17 @@ function buildAssetRiskRow(opts: {
   const chaosPrice1e14 = chaosCell?.ok ? chaosCell.price1e14 : null;
 
   const secondarySourceLabel =
-    pythPrice1e14 !== null
-      ? "Pyth Hermes"
-      : secondaryReflectorPrice1e14 !== null
-        ? descriptor.code === "BTC" || descriptor.code === "ETH"
-          ? "Testnet Reflector"
-          : "Mainnet Reflector"
-        : marketSpotSourceLabel;
+    reflectorPrice1e14 === null
+      ? null
+      : pythPrice1e14 !== null
+        ? "Pyth Hermes"
+        : redstonePrice1e14 !== null
+          ? "RedStone Mainnet"
+          : secondaryReflectorPrice1e14 !== null
+            ? descriptor.code === "BTC" || descriptor.code === "ETH"
+              ? "Testnet Reflector"
+              : "Mainnet Reflector"
+            : marketSpotSourceLabel;
 
   const spreadBps = resolveSpreadBps([
     reflectorPrice1e14,
@@ -329,7 +334,15 @@ function buildAssetRiskRow(opts: {
   let feedStatus: FeedStatus;
   let rowDegraded = false;
   if (descriptor.code === opts.publicCfg.mainnetRwa.code) {
-    if (issuerFlagsResult?.found && sdexDepth !== null) {
+    if (redstonePrice1e14 !== null) {
+      primarySourceLabel = "RedStone Mainnet";
+      if (issuerFlagsResult?.found && sdexDepth !== null) {
+        feedStatus = "LIVE";
+      } else {
+        feedStatus = "DEGRADED";
+        rowDegraded = true;
+      }
+    } else if (issuerFlagsResult?.found && sdexDepth !== null) {
       feedStatus = "UNCONFIGURED";
     } else {
       feedStatus = "DEGRADED";
@@ -360,6 +373,7 @@ function buildAssetRiskRow(opts: {
       chaosPrice1e14: chaosPrice1e14 !== null ? chaosPrice1e14.toString() : null,
       reflectorUsd: reflectorPrice1e14 !== null ? price1e14ToUsdNumber(reflectorPrice1e14) : null,
       pythUsd: pythPrice1e14 !== null ? price1e14ToUsdNumber(pythPrice1e14) : null,
+      redstoneUsd: redstonePrice1e14 !== null ? price1e14ToUsdNumber(redstonePrice1e14) : null,
       spreadBps,
       sdexTwoPercentDepthUsd: sdexDepth,
       issuerFlags: issuerFlagsResult ? issuerFlagsResult.flags : emptyIssuerFlags(),
@@ -497,17 +511,25 @@ export async function getTelemetrySnapshot(opts?: {
       timeoutMs: httpTimeoutMs,
       fetchFn,
     }),
-    Promise.all(
-      (["XLM", "USDC", "EURC", "BTC", "ETH"] as const).map((symbol) =>
-        fetchOptionalRedstonePrice({
+    publicCfg.mainnetRedstoneOracleId !== null
+      ? Promise.all(
+          (["XLM", "USDC", "EURC", "BTC", "ETH", "USTRY"] as const).map((symbol) =>
+            fetchOptionalRedstonePrice({
+              rpcUrl: publicCfg.urls.pubnetRpc,
+              contractId: publicCfg.mainnetRedstoneOracleId,
+              symbol,
+              networkPassphrase: Networks.PUBLIC,
+              timeoutMs: rpcTimeoutMs,
+            }),
+          ),
+        )
+      : fetchMainnetRedstonePrices({
           rpcUrl: publicCfg.urls.pubnetRpc,
-          contractId: publicCfg.mainnetRedstoneOracleId,
-          symbol,
-          networkPassphrase: Networks.PUBLIC,
+          multiFeedAdapterId: publicCfg.mainnetRedstone.multiFeedAdapterId,
+          sep40WrapperId: publicCfg.mainnetRedstone.sep40WrapperId,
+          eurcMainnetSacId: publicCfg.mainnetRedstone.eurcMainnetSacId,
           timeoutMs: rpcTimeoutMs,
         }),
-      ),
-    ),
     fetchPublicMarketSpotPrices({
       timeoutMs: httpTimeoutMs,
       fetchFn,

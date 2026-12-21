@@ -341,11 +341,16 @@ export function RiskMatrixTable({
                     const ttlLow =
                       asset.oracleTtlLedgers !== null && asset.oracleTtlLedgers < LOW_TTL_LEDGERS;
 
+                    const primaryUsd = asset.reflectorUsd ?? asset.redstoneUsd ?? null;
+                    const hasRedstone =
+                      asset.redstoneUsd !== undefined && asset.redstoneUsd !== null;
                     const hasSecondaryRef =
-                      asset.pythUsd !== null ||
-                      (asset.secondaryReflectorUsd !== undefined &&
-                        asset.secondaryReflectorUsd !== null) ||
-                      (asset.marketSpotUsd !== undefined && asset.marketSpotUsd !== null);
+                      asset.reflectorUsd !== null &&
+                      (asset.pythUsd !== null ||
+                        hasRedstone ||
+                        (asset.secondaryReflectorUsd !== undefined &&
+                          asset.secondaryReflectorUsd !== null) ||
+                        (asset.marketSpotUsd !== undefined && asset.marketSpotUsd !== null));
 
                     return (
                       <Fragment key={asset.id}>
@@ -372,20 +377,36 @@ export function RiskMatrixTable({
                           </td>
                           <td className="num py-3 px-1.5 xl:px-2.5 align-top">
                             <div className="font-extrabold text-ink whitespace-nowrap">
-                              {formatUsdPrice(asset.reflectorUsd)}
+                              {formatUsdPrice(primaryUsd)}
                             </div>
                             <div className="text-xs text-muted mt-0.5 leading-tight">
                               {asset.primarySourceLabel ?? "Reflector"}
                             </div>
                           </td>
                           <td className="num py-3 px-1.5 xl:px-2.5 align-top text-ink-2">
-                            {asset.pythUsd !== null ? (
+                            {asset.reflectorUsd === null && hasRedstone ? (
+                              <>
+                                <div className="text-xs text-muted">Single on-chain</div>
+                                <div className="text-xs text-muted mt-0.5 leading-tight">
+                                  RedStone only
+                                </div>
+                              </>
+                            ) : asset.pythUsd !== null ? (
                               <>
                                 <div className="whitespace-nowrap">
                                   {formatUsdPrice(asset.pythUsd)}
                                 </div>
                                 <div className="text-xs text-muted mt-0.5 leading-tight">
                                   Pyth Hermes
+                                </div>
+                              </>
+                            ) : hasRedstone ? (
+                              <>
+                                <div className="whitespace-nowrap">
+                                  {formatUsdPrice(asset.redstoneUsd ?? null)}
+                                </div>
+                                <div className="text-xs text-muted mt-0.5 leading-tight">
+                                  RedStone Mainnet
                                 </div>
                               </>
                             ) : asset.secondaryReflectorUsd !== undefined &&
@@ -570,19 +591,31 @@ export function RiskMatrixTable({
                                     </div>
                                     <div className="num mt-1 text-ink-2">
                                       Primary ({asset.primarySourceLabel ?? "Reflector"}):{" "}
-                                      {asset.reflectorPrice1e14 ?? "null"}
+                                      {asset.reflectorPrice1e14 ??
+                                        asset.redstonePrice1e14 ??
+                                        "null"}
                                     </div>
+                                    {asset.redstonePrice1e14 !== null ? (
+                                      <div className="num text-ink-2">
+                                        RedStone Mainnet: {asset.redstonePrice1e14}{" "}
+                                        {hasRedstone
+                                          ? `(${formatUsdPrice(asset.redstoneUsd ?? null)})`
+                                          : ""}
+                                      </div>
+                                    ) : null}
                                     <div className="num text-ink-2">
                                       Reference ({asset.secondarySourceLabel ?? "none"}):{" "}
                                       {asset.pythUsd !== null
                                         ? asset.pythPrice1e14
-                                        : asset.secondaryReflectorUsd !== undefined &&
-                                            asset.secondaryReflectorUsd !== null
-                                          ? formatUsdPrice(asset.secondaryReflectorUsd)
-                                          : asset.marketSpotUsd !== undefined &&
-                                              asset.marketSpotUsd !== null
-                                            ? formatUsdPrice(asset.marketSpotUsd)
-                                            : "null"}
+                                        : asset.reflectorUsd !== null && hasRedstone
+                                          ? formatUsdPrice(asset.redstoneUsd ?? null)
+                                          : asset.secondaryReflectorUsd !== undefined &&
+                                              asset.secondaryReflectorUsd !== null
+                                            ? formatUsdPrice(asset.secondaryReflectorUsd)
+                                            : asset.marketSpotUsd !== undefined &&
+                                                asset.marketSpotUsd !== null
+                                              ? formatUsdPrice(asset.marketSpotUsd)
+                                              : "null"}
                                     </div>
                                     {asset.marketSpotUsd !== undefined &&
                                     asset.marketSpotUsd !== null ? (

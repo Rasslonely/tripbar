@@ -216,6 +216,43 @@ describe("Execution Unit 07-04: HeaderStatusBar & open hairline RiskMatrixTable"
     expect(screen.getByText("$0.2148")).toBeTruthy();
   });
 
+  it("renders RedStone Mainnet as reference feed for XLM and primary feed for USTRY", () => {
+    const telemetry = buildFixtureTelemetry();
+    const withRedstone: TelemetryResponse = {
+      ...telemetry,
+      assets: telemetry.assets.map((item) => {
+        if (item.code === "USTRY") {
+          return {
+            ...item,
+            feedStatus: "LIVE",
+            primarySourceLabel: "RedStone Mainnet",
+            redstonePrice1e14: "108420000000000",
+            redstoneUsd: 1.0842,
+            onChainProtected: false,
+          };
+        }
+        if (item.code === "XLM") {
+          return {
+            ...item,
+            feedStatus: "LIVE",
+            primarySourceLabel: "Testnet Reflector Crypto",
+            redstonePrice1e14: "11300000000000",
+            redstoneUsd: 0.113,
+            onChainProtected: true,
+          };
+        }
+        return item;
+      }),
+    };
+
+    render(<RiskMatrixTable telemetry={withRedstone} isLoading={false} errorMessage={null} />);
+
+    expect(screen.getAllByText("RedStone Mainnet").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("$1.0842")).toBeTruthy();
+    expect(screen.getByText("$0.1130")).toBeTruthy();
+    expect(screen.getByText("RedStone only")).toBeTruthy();
+  });
+
   it("renders crisp loading and error states when telemetry is unavailable", () => {
     render(<RiskMatrixTable telemetry={null} isLoading={true} errorMessage={null} />);
     expect(screen.getByText(/Loading live Stellar oracle telemetry/i)).toBeTruthy();

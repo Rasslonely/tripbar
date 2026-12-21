@@ -43,6 +43,12 @@ export const DEFAULT_CHAINLINK_TESTNET_VERIFIER_ID =
 export const DEFAULT_MAINNET_REFLECTOR_CRYPTO_ID =
   "CAFJZQWSED6YAWZU3GWRTOCNPPCGBN32L7QV43XX5LZLFTK6JLN34DLN";
 
+export const DEFAULT_MAINNET_REDSTONE_IDS = {
+  multiFeedAdapterId: "CA526Y2NQWGWVVQ7RFFPGAZMU66PSYJ3UC2MTVAV4ZU7OM5BOPHDXUSG",
+  sep40WrapperId: "CBMGLKUQZVSAIL5CPDDAWSUY7MAKXISHMOZEVLMBUWBMFGHRJSR4WYRF",
+  eurcMainnetSacId: "CDTKPWPLOURQA2SGTKTUQOWRCBZEORB4BWBOMJ3D3ZTQQSGE5F6JBQLV",
+} as const;
+
 export const DEFAULT_MAINNET_RWA = {
   code: "USTRY",
   issuer: "GCRYUGD5NVARGXT56XEZI5CIFCQETYHAPQQTHO2O3IQZTHDH4LATMYWC",
@@ -76,6 +82,11 @@ export interface PublicConfig {
   };
   readonly chainlinkTestnetVerifierId: string;
   readonly mainnetReflectorCryptoId: string;
+  readonly mainnetRedstone: {
+    readonly multiFeedAdapterId: string;
+    readonly sep40WrapperId: string;
+    readonly eurcMainnetSacId: string;
+  };
   readonly mainnetRedstoneOracleId: string | null;
   readonly mainnetRwa: {
     readonly code: string;
@@ -269,6 +280,23 @@ export function loadPublicConfig(env: EnvRecord = process.env): PublicConfig {
       "MAINNET_REFLECTOR_CRYPTO_ID",
       DEFAULT_MAINNET_REFLECTOR_CRYPTO_ID,
     ),
+    mainnetRedstone: {
+      multiFeedAdapterId: readContractIdWithDefault(
+        env,
+        "MAINNET_REDSTONE_MULTI_FEED_ID",
+        DEFAULT_MAINNET_REDSTONE_IDS.multiFeedAdapterId,
+      ),
+      sep40WrapperId: readContractIdWithDefault(
+        env,
+        "MAINNET_REDSTONE_SEP40_ID",
+        DEFAULT_MAINNET_REDSTONE_IDS.sep40WrapperId,
+      ),
+      eurcMainnetSacId: readContractIdWithDefault(
+        env,
+        "MAINNET_EURC_SAC_ID",
+        DEFAULT_MAINNET_REDSTONE_IDS.eurcMainnetSacId,
+      ),
+    },
     mainnetRedstoneOracleId: readOptionalContractId(env, "MAINNET_REDSTONE_ORACLE_ID"),
     mainnetRwa: {
       code: rwaCode,
