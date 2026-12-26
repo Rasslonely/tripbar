@@ -103,6 +103,36 @@ describe("Execution Unit 01-03: Split real-env configuration loaders", () => {
       restToken: "test-token-value",
       replayRateLimitPerMin: 7,
     });
+
+    expect(() =>
+      loadRedisConfig({
+        KV_REST_API_URL: "https://kv-example.upstash.io",
+      }),
+    ).toThrow(MissingEnvError);
+
+    expect(
+      loadRedisConfig({
+        KV_REST_API_URL: "https://kv-example.upstash.io",
+        KV_REST_API_TOKEN: "kv-token-value",
+      }),
+    ).toEqual({
+      restUrl: "https://kv-example.upstash.io",
+      restToken: "kv-token-value",
+      replayRateLimitPerMin: 5,
+    });
+
+    expect(
+      loadRedisConfig({
+        UPSTASH_REDIS_REST_URL: "https://primary.upstash.io",
+        UPSTASH_REDIS_REST_TOKEN: "primary-token",
+        KV_REST_API_URL: "https://kv-fallback.upstash.io",
+        KV_REST_API_TOKEN: "kv-fallback-token",
+      }),
+    ).toEqual({
+      restUrl: "https://primary.upstash.io",
+      restToken: "primary-token",
+      replayRateLimitPerMin: 5,
+    });
   });
 
   it("throws MissingEnvError in loadRelayerConfig({}) without breaking loadPublicConfig({})", () => {

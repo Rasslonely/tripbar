@@ -323,8 +323,10 @@ export function loadPublicConfig(env: EnvRecord = process.env): PublicConfig {
  * Returns `null` when both URL and token are unset so local `pnpm demo` runs Redis-free.
  */
 export function loadRedisConfig(env: EnvRecord = process.env): RedisConfig | null {
-  const restUrl = trimmedOrNull(env, "UPSTASH_REDIS_REST_URL");
-  const restToken = trimmedOrNull(env, "UPSTASH_REDIS_REST_TOKEN");
+  const restUrl =
+    trimmedOrNull(env, "UPSTASH_REDIS_REST_URL") ?? trimmedOrNull(env, "KV_REST_API_URL");
+  const restToken =
+    trimmedOrNull(env, "UPSTASH_REDIS_REST_TOKEN") ?? trimmedOrNull(env, "KV_REST_API_TOKEN");
 
   if (restUrl === null && restToken === null) {
     return null;
