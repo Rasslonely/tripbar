@@ -6,7 +6,7 @@
 [![Live Console](https://img.shields.io/badge/Live_Demo-tripbar.vercel.app-2553F3?style=flat-square)](https://tripbar.vercel.app)
 [![Guard API](https://img.shields.io/badge/Guard_API-SAFE%20%2F%20CAUTION%20%2F%20HALT-0B7A4B?style=flat-square)](https://tripbar.vercel.app/api/v1/guard/USTRY)
 [![Stellar Protocol 30](https://img.shields.io/badge/Stellar-Protocol_30_Testnet-1B1F2A?style=flat-square)](https://stellar.expert/explorer/testnet/contract/CAB7KULTOZW7ZM7KXU3DBT7VNYCYV6QKFAAAMMQYI6TAL7PGUHX4LSCU)
-[![Verification](https://img.shields.io/badge/Checks-103_Tests_%7C_6%2C480_States-2553F3?style=flat-square)](#5-full-verification-suite)
+[![Verification](https://img.shields.io/badge/Checks-108_Tests_%7C_6%2C480_States-2553F3?style=flat-square)](#5-full-verification-suite)
 [![License: MIT](https://img.shields.io/badge/License-MIT-525C6E?style=flat-square)](LICENSE)
 
 > **30-Second Judge Quickstart (Zero Wallet Required)**  
@@ -102,7 +102,7 @@ All smart contracts are compiled to `wasm32v1-none` (`< 64 KB`), deployed to **S
 | :--- | :--- | :--- |
 | `/api/telemetry` | `GET` | Live multi-source telemetry snapshot (`Reflector`, `CoinGecko`/`Kraken` spot fallback, Horizon SDEX/flags, Soroban TTLs) |
 | `/api/v1/guard/{asset}` | `GET` | Public CORS-enabled machine-readable risk verdict (`SAFE` / `CAUTION` / `HALT`) for AI agents and DeFi routers |
-| `/api/cron/keeper` | `GET` / `POST` | Active keeper scan + optional permissionless `record_checkpoint` (`GET` with `CRON_SECRET`) or SSRF-safe HTTPS webhook test (`POST`) |
+| `/api/cron/keeper` | `GET` / `POST` | Fail-closed `CRON_SECRET`-authenticated keeper cycle + optional `record_checkpoint` (`GET`, `503` if unset) or IP-rate-limited, DNS/redirect-SSRF-protected webhook scan (`POST`, cached SWR) |
 | `/api/sandbox/replay` | `POST` | Gas-sponsored Testnet atomic replay (`YIELD_BLOX_100X`, `STALE_FEED`, `RESET`) on `TripbarChaosFeed` + `TripbarBlendProbe` |
 
 ### Drop-In Integration Examples (`examples/`)
@@ -140,6 +140,14 @@ All smart contracts are compiled to `wasm32v1-none` (`< 64 KB`), deployed to **S
 - **`$0` Zero-Key Disclosure (`UNCONFIGURED`):** All 6 tracked assets (including `USTRY` and `EURC`) read live **RedStone Mainnet** on-chain prices without API keys (`CA526...` / `CBMGL...`). Optional Pyth Hermes unauthenticated endpoints return HTTP `401` on this runtime environment, so Pyth renders cleanly as `UNCONFIGURED` (`pythPrice1e14: null`) unless `PYTH_API_KEY` is provided in server env (and `MAINNET_REDSTONE_ORACLE_ID` remains an optional `SEP-40` override).
 - **What's Built vs. What's Next:** Mainnet deployments with real user funds, user accounts/OAuth, governance voting, and PagerDuty webhooks are intentionally out of scope for this hackathon slice. Testnet relayer execution uses OpenZeppelin Channels Testnet (`OZ_CHANNELS_API_KEY`) or a 3-account Friendbot Testnet channel pool (`RELAYER_SECRET_KEYS`) stored strictly server-side; `ORACLE_ADMIN_SECRET_KEY` is offline-only (`scripts/bootstrap-testnet.ts`) and never referenced by web routes or browser bundles.
 - **Build Timeline & Originality Disclosure:** Initial commit `e09259b` (Dec 14, 2026 morning UTC) contained only architectural planning specs and base CSS tokens. **100% of Soroban contracts, API routes, CLI tooling, the 3-view operational console, verification suites, and live Stellar Testnet deployments** were authored and deployed within the official Dec 14–29, 2026 Stellar Hacks: Full Orbit window.
+
+### Security & Known Limitations (v1 Testnet)
+
+- **Conservative `N >= 3` spread bound:** `TripbarOracle::evaluate_live` computes trimmed median for `N >= 3` feeds, while v1 spread checks intentionally use untrimmed `(min_p, max_p)` to favor fail-closed safety over liveness; quorum-cluster inlier spread is planned for Mainnet v2.
+- **Lifecycle & role rotation:** The deployed Testnet `TripbarOracle` (`CAB7K...`) uses one-time `init()` (already initialized on-chain). Protocol 30 `pub fn __constructor(...)` and two-step `Ownable2Step` admin/guardian rotation are planned for Mainnet v2 prior to external Rust audits.
+- **`VelocityJump` & clamp bounds:** After prolonged keeper downtime during `> max_step_bps` market moves, a guardian re-anchors via `reset_circuit` once feeds agree. `max_clamp_age_secs` is enforced strictly on `lastprice()` (the Blend v2 `PriceFeedClient` borrow path); extending clamp-age checks to historical `price()`/`prices()` is slated for v2.
+- **Verification scope:** `verify/tripbar-invariants.check.mjs` exhaustively checks the 6,480-state JS/TS protocol state-machine model alongside 28 native Rust contract tests and `proptest` fuzzing (not WASM bytecode symbolic execution).
+- **Freighter self-deploy feed pairing:** Self-service Testnet deploy in `2. Policy Lab` is scoped to `EURC` (`Reflector FX + Reflector Crypto`, both `Asset::Other` wire-compatible), because Testnet SDEX Reflector (`CAVLP5...`) indexes `Asset::Stellar` SACs rather than `Asset::Other` symbols.
 
 ---
 

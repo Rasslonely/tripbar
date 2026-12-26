@@ -27,6 +27,8 @@ export function ensureMonorepoEnvLoaded(): void {
 }
 
 export const REPLAY_RATE_LIMIT_KEY_PREFIX = "tripbar:ratelimit:replay:";
+export const KEEPER_RATE_LIMIT_KEY_PREFIX = "tripbar:ratelimit:keeper:";
+export const DEFAULT_KEEPER_RATE_LIMIT_PER_MIN = 10;
 export const REPLAY_IDEMPOTENCY_KEY_PREFIX = "tripbar:replay:idemp:";
 export const REPLAY_RATE_WINDOW_SECS = 60;
 export const REPLAY_IDEMPOTENCY_TTL_SECS = 120;
@@ -75,8 +77,8 @@ export function extractClientIp(headers: Headers): string {
   return "127.0.0.1";
 }
 
-export function formatRateLimitKey(ipHash: string): string {
-  return `${REPLAY_RATE_LIMIT_KEY_PREFIX}${ipHash}`;
+export function formatRateLimitKey(ipHash: string, prefix = REPLAY_RATE_LIMIT_KEY_PREFIX): string {
+  return `${prefix}${ipHash}`;
 }
 
 export function formatIdempotencyKey(assetId: string, idempotencyKey: string): string {
@@ -101,13 +103,14 @@ export function createUpstashRateLimitStore(
 }
 
 /**
- * Enforces a per-IP sliding 60s window limit (`REPLAY_RATE_LIMIT_PER_MIN`).
+ * Enforces a per-IP sliding 60s window limit under the supplied Redis key prefix.
  * When Upstash Redis is unconfigured in local `pnpm demo`, runs in explicit unthrottled local mode.
  */
-export async function checkReplayRateLimit(opts: {
+export async function checkIpRateLimit(opts: {
   readonly store: RateLimitRedisStore | null;
   readonly clientIp: string;
   readonly limitPerMin: number;
+  readonly keyPrefix: string;
 }): Promise<RateLimitCheckResult> {
   if (opts.store === null) {
     return {
@@ -118,7 +121,7 @@ export async function checkReplayRateLimit(opts: {
     };
   }
 
-  const key = formatRateLimitKey(hashClientIp(opts.clientIp));
+  const key = formatRateLimitKey(hashClientIp(opts.clientIp), opts.keyPrefix);
   const raw = await opts.store.eval(
     SLIDING_RATE_LIMIT_LUA,
     [key],
@@ -138,6 +141,21 @@ export async function checkReplayRateLimit(opts: {
     retryAfterSecs: allowed ? 0 : retryAfterSecs,
     mode: "upstash",
   };
+}
+
+/**
+ * Enforces a per-IP sliding 60s window limit (`REPLAY_RATE_LIMIT_PER_MIN`).
+ * When Upstash Redis is unconfigured in local `pnpm demo`, runs in explicit unthrottled local mode.
+ */
+export async function checkReplayRateLimit(opts: {
+  readonly store: RateLimitRedisStore | null;
+  readonly clientIp: string;
+  readonly limitPerMin: number;
+}): Promise<RateLimitCheckResult> {
+  return checkIpRateLimit({
+    ...opts,
+    keyPrefix: REPLAY_RATE_LIMIT_KEY_PREFIX,
+  });
 }
 
 export async function readReplayIdempotency(

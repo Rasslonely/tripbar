@@ -4,6 +4,7 @@ import { type AssetRiskReport, TelemetryResponseSchema } from "@tripbar/shared/s
 import {
   computeSnapshotHash,
   getTelemetrySnapshot,
+  resolveSpreadBps,
   TELEMETRY_CACHE_KEY,
   TELEMETRY_FRESH_TTL_SECS,
   TELEMETRY_STALE_TTL_SECS,
@@ -71,6 +72,14 @@ describe("Execution Unit 05-03: Risk Matrix aggregator & Upstash 15s SWR cache",
     expect(h1).toBe(h2);
     expect(h1).not.toBe(hLedgerChanged);
     expect(h1).not.toBe(hPriceChanged);
+  });
+
+  it("returns null spread when fewer than 2 valid feed legs exist", () => {
+    expect(resolveSpreadBps([])).toBeNull();
+    expect(resolveSpreadBps([null, 0n])).toBeNull();
+    expect(resolveSpreadBps([108_420_000_000_000n])).toBeNull();
+    expect(resolveSpreadBps([100_000_000_000_000n, 100_000_000_000_000n])).toBe(0);
+    expect(resolveSpreadBps([100_000_000_000_000n, 103_000_000_000_000n])).toBeGreaterThan(0);
   });
 
   it("enforces 15s HIT cache and 120s STALE fallback on upstream failure", {
@@ -174,5 +183,12 @@ describe("Execution Unit 05-03: Risk Matrix aggregator & Upstash 15s SWR cache",
     expect(ustry?.issuer).toBe(DEFAULT_MAINNET_RWA.issuer);
     expect(ustry?.issuerFlags.authClawbackEnabled).toBe(true);
     expect(ustry?.issuerFlags.authRevocable).toBe(true);
+    if (ustry?.reflectorPrice1e14 === null) {
+      expect(ustry.spreadBps).toBeNull();
+    }
+    if (ustry?.oracleTtlLedgers !== null && ustry?.oracleTtlLedgers !== undefined) {
+      const usdc = parsed.assets.find((item) => item.code === "USDC");
+      expect(ustry.oracleTtlLedgers).not.toBe(usdc?.oracleTtlLedgers);
+    }
   });
 });

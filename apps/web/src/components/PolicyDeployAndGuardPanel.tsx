@@ -18,6 +18,7 @@ import {
   buildRegisterAssetPolicyTx,
   connectFreighterTestnet,
   type DeployTxResult,
+  SELF_DEPLOY_SUPPORTED_ASSETS,
   signWithFreighterTestnet,
   submitSignedTestnetTx,
   TRIPBAR_ORACLE_TESTNET_WASM_HASH,
@@ -88,10 +89,10 @@ export function PolicyDeployAndGuardPanel({
   const [keeperResult, setKeeperResult] = useState<KeeperPreviewResponse | null>(null);
   const [keeperError, setKeeperError] = useState<string | null>(null);
 
-  const supportedForSelfDeploy =
-    assetCode.toUpperCase() === "EURC" ||
-    assetCode.toUpperCase() === "XLM" ||
-    assetCode.toUpperCase() === "USDC";
+  const supportedForSelfDeploy = (SELF_DEPLOY_SUPPORTED_ASSETS as readonly string[]).includes(
+    assetCode.toUpperCase(),
+  );
+  const deployAssetSymbol = "EURC";
 
   async function handleConnectWallet() {
     setBusyStep("connect");
@@ -160,11 +161,10 @@ export function PolicyDeployAndGuardPanel({
     setBusyStep("register");
     setWalletError(null);
     try {
-      const targetSymbol = supportedForSelfDeploy ? assetCode.toUpperCase() : "EURC";
       const built = await buildRegisterAssetPolicyTx({
         userPubkey: walletAddress,
         contractId: deployedContractId,
-        assetSymbol: targetSymbol,
+        assetSymbol: deployAssetSymbol,
         maxDeviationBps,
         maxStalenessSecs,
         maxClampAgeSecs,
@@ -248,6 +248,13 @@ export function PolicyDeployAndGuardPanel({
           Live WASM hash: {TRIPBAR_ORACLE_TESTNET_WASM_HASH.slice(0, 14)}..
           {TRIPBAR_ORACLE_TESTNET_WASM_HASH.slice(-8)}
         </div>
+
+        {!supportedForSelfDeploy ? (
+          <p className="border border-rule bg-paper px-3 py-2 text-xs text-ink-2">
+            Testnet self-deploy binds the live 2-of-2 EURC Reflector quorum (FX + Crypto) using your
+            selected thresholds.
+          </p>
+        ) : null}
 
         {!walletAddress ? (
           <div className="space-y-2.5">
@@ -349,10 +356,10 @@ export function PolicyDeployAndGuardPanel({
               >
                 <span className="font-extrabold">
                   {registerTx
-                    ? `3. ${supportedForSelfDeploy ? assetCode : "EURC"} policy live`
+                    ? `3. ${deployAssetSymbol} policy live`
                     : busyStep === "register"
                       ? "3. Registering policy..."
-                      : `3. Register ${supportedForSelfDeploy ? assetCode : "EURC"} Policy (${(maxDeviationBps / 100).toFixed(2)}%)`}
+                      : `3. Register ${deployAssetSymbol} Policy (${(maxDeviationBps / 100).toFixed(2)}%)`}
                 </span>
                 {registerTx ? (
                   <CheckCircle

@@ -26,7 +26,7 @@ export const DEFAULT_TESTNET_RPC_URL = "https://soroban-testnet.stellar.org";
 export const TESTNET_REFLECTOR_CRYPTO_ID =
   "CCYOZJCOPG34LLQQ7N24YXBM7LL62R7ONMZ3G6WZAAYPB5OYKOMJRN63";
 export const TESTNET_REFLECTOR_FX_ID = "CCSSOHTBL3LEWUCBBEB5NJFC2OKFRC74OWEIJIZLRJBGAAU4VMU5NV4W";
-export const TESTNET_REFLECTOR_SDEX_ID = "CAVLP5DH2GJPZMVO7IJY4CVOD5MWEFTJFVPD2YY2FQXOQHRGHK4D6HLP";
+export const SELF_DEPLOY_SUPPORTED_ASSETS = ["EURC"] as const;
 
 export interface FreighterConnection {
   readonly installed: boolean;
@@ -137,10 +137,9 @@ export function resolveTestnetFeedsForAsset(assetCode: string): ReadonlyArray<{
       { contractId: TESTNET_REFLECTOR_CRYPTO_ID, symbol: "EURC" },
     ];
   }
-  return [
-    { contractId: TESTNET_REFLECTOR_CRYPTO_ID, symbol: upper },
-    { contractId: TESTNET_REFLECTOR_SDEX_ID, symbol: upper },
-  ];
+  throw new Error(
+    `Testnet self-deploy currently supports EURC only (two wire-compatible Asset::Other Reflector feeds). Unsupported asset: ${assetCode}`,
+  );
 }
 
 export async function connectFreighterTestnet(): Promise<FreighterConnection> {

@@ -1,3 +1,5 @@
+import { lookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import { Keypair, Networks, rpc, StrKey } from "@stellar/stellar-sdk";
 import { type EnvRecord, loadPublicConfig } from "@tripbar/shared/config";
 import { readDeploymentsManifest } from "@tripbar/shared/schemas";
@@ -60,6 +62,10 @@ export class InvalidWebhookUrlError extends Error {
   }
 }
 
+export type WebhookDnsLookupFn = (
+  hostname: string,
+) => Promise<readonly { readonly address: string; readonly family: number }[]>;
+
 function isBlockedIpv4(hostname: string): boolean {
   const match = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(hostname);
   if (!match) {
@@ -67,6 +73,11 @@ function isBlockedIpv4(hostname: string): boolean {
   }
   const a = Number(match[1]);
   const b = Number(match[2]);
+  const c = Number(match[3]);
+  const d = Number(match[4]);
+  if (a > 255 || b > 255 || c > 255 || d > 255) {
+    return true;
+  }
   if (a === 0 || a === 10 || a === 127) {
     return true;
   }
@@ -76,11 +87,77 @@ function isBlockedIpv4(hostname: string): boolean {
   if (a === 172 && b >= 16 && b <= 31) {
     return true;
   }
+  if (a === 192 && b === 0 && c === 0) {
+    return true;
+  }
   if (a === 192 && b === 168) {
+    return true;
+  }
+  if (a === 198 && (b === 18 || b === 19)) {
     return true;
   }
   if (a === 100 && b >= 64 && b <= 127) {
     return true;
+  }
+  if (a >= 224) {
+    return true;
+  }
+  return false;
+}
+
+function parseMappedIpv4FromIpv6(ip: string): string | null {
+  const mappedPrefix = "::ffff:";
+  if (!ip.startsWith(mappedPrefix)) {
+    return null;
+  }
+  const tail = ip.slice(mappedPrefix.length);
+  if (isIP(tail) === 4) {
+    return tail;
+  }
+  const hexParts = /^([0-9a-f]{1,4}):([0-9a-f]{1,4})$/.exec(tail);
+  if (!hexParts) {
+    return null;
+  }
+  const hi = Number.parseInt(hexParts[1] ?? "0", 16);
+  const lo = Number.parseInt(hexParts[2] ?? "0", 16);
+  return `${String((hi >> 8) & 0xff)}.${String(hi & 0xff)}.${String((lo >> 8) & 0xff)}.${String(lo & 0xff)}`;
+}
+
+/**
+ * Returns `true` when an IPv4 or IPv6 literal targets loopback, private,
+ * carrier-grade NAT, link-local, documentation/benchmark, multicast, or reserved space.
+ */
+export function isBlockedIpAddress(rawIp: string): boolean {
+  const trimmed = rawIp.trim().toLowerCase();
+  const unbracketed =
+    trimmed.startsWith("[") && trimmed.endsWith("]") ? trimmed.slice(1, -1) : trimmed;
+  const zoneIdx = unbracketed.indexOf("%");
+  const ip = zoneIdx >= 0 ? unbracketed.slice(0, zoneIdx) : unbracketed;
+
+  const family = isIP(ip);
+  if (family === 4) {
+    return isBlockedIpv4(ip);
+  }
+  if (family === 6) {
+    if (ip === "::" || ip === "::1") {
+      return true;
+    }
+    const mappedIpv4 = parseMappedIpv4FromIpv6(ip);
+    if (mappedIpv4 !== null) {
+      return isBlockedIpv4(mappedIpv4);
+    }
+    if (ip.startsWith("fc") || ip.startsWith("fd") || ip.startsWith("ff")) {
+      return true;
+    }
+    if (
+      ip.startsWith("fe8") ||
+      ip.startsWith("fe9") ||
+      ip.startsWith("fea") ||
+      ip.startsWith("feb")
+    ) {
+      return true;
+    }
+    return false;
   }
   return false;
 }
@@ -121,24 +198,56 @@ export function validateWebhookUrl(rawUrl: string): URL {
   }
 
   const unbracketed = host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
-  if (
-    unbracketed === "::1" ||
-    unbracketed === "::" ||
-    unbracketed.startsWith("fc") ||
-    unbracketed.startsWith("fd") ||
-    unbracketed.startsWith("fe80:") ||
-    unbracketed.startsWith("::ffff:127.")
-  ) {
-    throw new InvalidWebhookUrlError("Webhook host cannot target loopback or private IPv6 space.");
-  }
-
-  if (isBlockedIpv4(host)) {
+  if (isBlockedIpAddress(unbracketed)) {
     throw new InvalidWebhookUrlError(
-      "Webhook host cannot target private or link-local IPv4 space.",
+      "Webhook host cannot target private, loopback, or link-local IP space.",
     );
   }
 
   return parsed;
+}
+
+/**
+ * Resolves a validated webhook URL's hostname via DNS and rejects any record pointing
+ * to loopback, private, link-local, multicast, or reserved IP space (DNS-rebinding defense).
+ */
+export async function assertWebhookDnsPublic(
+  url: URL,
+  dnsLookup?: WebhookDnsLookupFn,
+): Promise<void> {
+  const host = url.hostname.toLowerCase();
+  const unbracketed = host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host;
+
+  if (isIP(unbracketed) !== 0) {
+    if (isBlockedIpAddress(unbracketed)) {
+      throw new InvalidWebhookUrlError(
+        "Webhook host cannot target private, loopback, or link-local IP space.",
+      );
+    }
+    return;
+  }
+
+  const resolver: WebhookDnsLookupFn =
+    dnsLookup ?? ((targetHost) => lookup(targetHost, { all: true, verbatim: true }));
+
+  let records: readonly { readonly address: string; readonly family: number }[];
+  try {
+    records = await resolver(unbracketed);
+  } catch {
+    throw new InvalidWebhookUrlError("Webhook host DNS resolution failed.");
+  }
+
+  if (records.length === 0) {
+    throw new InvalidWebhookUrlError("Webhook host DNS resolution failed.");
+  }
+
+  for (const record of records) {
+    if (isBlockedIpAddress(record.address)) {
+      throw new InvalidWebhookUrlError(
+        "Webhook host resolves to a private, loopback, or link-local IP address.",
+      );
+    }
+  }
 }
 
 function detectWebhookProvider(url: URL): "discord" | "slack" | "generic" {
@@ -200,11 +309,13 @@ export async function dispatchKeeperWebhook(
   opts?: {
     readonly fetchFn?: typeof fetch;
     readonly timeoutMs?: number;
+    readonly dnsLookup?: WebhookDnsLookupFn;
   },
 ): Promise<KeeperWebhookDelivery> {
   let targetUrl: URL;
   try {
     targetUrl = validateWebhookUrl(rawUrl);
+    await assertWebhookDnsPublic(targetUrl, opts?.dnsLookup);
   } catch (error) {
     return {
       attempted: false,
@@ -224,8 +335,18 @@ export async function dispatchKeeperWebhook(
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
+      redirect: "error",
       signal: AbortSignal.timeout(timeoutMs),
     });
+    if (response.status >= 300 && response.status < 400) {
+      return {
+        attempted: true,
+        ok: false,
+        status: response.status,
+        provider,
+        error: "Webhook redirects are blocked for SSRF protection.",
+      };
+    }
     return {
       attempted: true,
       ok: response.ok,
@@ -272,7 +393,9 @@ export async function runKeeperCycle(opts?: {
   readonly webhookUrl?: string | null;
   readonly executeOnChain?: boolean;
   readonly forceCheckpoint?: boolean;
+  readonly forceRefresh?: boolean;
   readonly fetchFn?: typeof fetch;
+  readonly dnsLookup?: WebhookDnsLookupFn;
 }): Promise<KeeperCycleReport> {
   const env = opts?.env ?? process.env;
   const publicCfg = loadPublicConfig(env);
@@ -281,7 +404,7 @@ export async function runKeeperCycle(opts?: {
 
   const snapshot = await getTelemetrySnapshot({
     env,
-    forceRefresh: true,
+    forceRefresh: opts?.forceRefresh ?? true,
     ...(opts?.manifestPath !== undefined ? { manifestPath: opts.manifestPath } : {}),
     ...(opts?.fetchFn !== undefined ? { fetchFn: opts.fetchFn } : {}),
   });
@@ -404,7 +527,12 @@ export async function runKeeperCycle(opts?: {
           alerts,
           onChainActions,
         },
-        opts?.fetchFn ? { fetchFn: opts.fetchFn } : undefined,
+        opts?.fetchFn || opts?.dnsLookup
+          ? {
+              ...(opts.fetchFn ? { fetchFn: opts.fetchFn } : {}),
+              ...(opts.dnsLookup ? { dnsLookup: opts.dnsLookup } : {}),
+            }
+          : undefined,
       )
     : {
         attempted: false,

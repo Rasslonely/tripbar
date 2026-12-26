@@ -251,6 +251,8 @@ describe("Execution Unit 07-04: HeaderStatusBar & open hairline RiskMatrixTable"
     expect(screen.getByText("$1.0842")).toBeTruthy();
     expect(screen.getByText("$0.1130")).toBeTruthy();
     expect(screen.getByText("RedStone only")).toBeTruthy();
+    expect(screen.getAllByText("Single leg").length).toBeGreaterThanOrEqual(1);
+    expect(screen.queryByText("0 bps")).toBeNull();
   });
 
   it("renders crisp loading and error states when telemetry is unavailable", () => {

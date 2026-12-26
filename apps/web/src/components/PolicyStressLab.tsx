@@ -110,7 +110,7 @@ export function PolicyStressLab({
     [assets, selectedAssetId],
   );
 
-  const basePrice = selectedAsset?.reflectorUsd ?? 1.05;
+  const basePrice = selectedAsset?.reflectorUsd ?? selectedAsset?.redstoneUsd ?? 1.05;
   const maxStalenessSecs = 600;
   const maxClampAgeSecs = 900;
 

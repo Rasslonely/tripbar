@@ -190,10 +190,14 @@ async function fetchTripbarOracleAssetStatus(opts: {
   };
 }
 
-function resolveSpreadBps(prices: readonly (bigint | null)[]): number | null {
+/**
+ * Computes conservative ceiling cross-source spread in bps when at least 2 live legs exist.
+ * Returns `null` when fewer than 2 feeds are available so single-leg rows never report a fake `0 bps`.
+ */
+export function resolveSpreadBps(prices: readonly (bigint | null)[]): number | null {
   const valid = prices.filter((p): p is bigint => p !== null && p > 0n);
   if (valid.length < 2) {
-    return valid.length === 1 ? 0 : null;
+    return null;
   }
   const sorted = [...valid].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const minP = sorted[0];
@@ -268,6 +272,8 @@ function buildAssetRiskRow(opts: {
   readonly oracleStatusBySym: ReadonlyMap<string, OnChainOracleAssetStatus>;
   readonly oracleTtlLedgers: number | null;
   readonly reflectorTtlLedgers: number | null;
+  readonly mainnetReflectorTtlLedgers: number | null;
+  readonly mainnetRedstoneTtlLedgers: number | null;
   readonly depthByAssetId: ReadonlyMap<string, number | null>;
   readonly flagsByAssetId: ReadonlyMap<string, IssuerFlagsResult | null>;
 }): { readonly row: AssetRiskReport; readonly rowDegraded: boolean } {
@@ -358,7 +364,13 @@ function buildAssetRiskRow(opts: {
   const rowTtlLedgers =
     descriptor.code === "EURC" || descriptor.code === "XLM"
       ? opts.oracleTtlLedgers
-      : opts.reflectorTtlLedgers;
+      : descriptor.code === "USDC"
+        ? opts.reflectorTtlLedgers
+        : descriptor.code === "BTC" || descriptor.code === "ETH"
+          ? opts.mainnetReflectorTtlLedgers
+          : descriptor.code === opts.publicCfg.mainnetRwa.code && redstonePrice1e14 !== null
+            ? opts.mainnetRedstoneTtlLedgers
+            : null;
 
   return {
     rowDegraded,
@@ -464,6 +476,9 @@ export async function getTelemetrySnapshot(opts?: {
     publicCfg.reflectorTestnet.fxId,
     publicCfg.reflectorTestnet.cryptoId,
   ];
+  const mainnetRedstoneContractId =
+    publicCfg.mainnetRedstoneOracleId ?? publicCfg.mainnetRedstone.multiFeedAdapterId;
+  const mainnetTtlContractIds = [publicCfg.mainnetReflectorCryptoId, mainnetRedstoneContractId];
 
   const [
     testnetCryptoSettled,
@@ -476,6 +491,7 @@ export async function getTelemetrySnapshot(opts?: {
     oracleEurcStatusSettled,
     oracleXlmStatusSettled,
     ttlSettled,
+    mainnetTtlSettled,
     eurcDepthSettled,
     xlmDepthSettled,
     ustryDepthSettled,
@@ -564,6 +580,11 @@ export async function getTelemetrySnapshot(opts?: {
       contractIds: ttlContractIds,
       timeoutMs: rpcTimeoutMs,
     }),
+    fetchContractTtlLedgers({
+      rpcUrl: publicCfg.urls.pubnetRpc,
+      contractIds: mainnetTtlContractIds,
+      timeoutMs: rpcTimeoutMs,
+    }),
     fetchSdexTwoPercentDepthUsd({
       horizonUrl: publicCfg.urls.horizonPubnet,
       selling: eurcAsset,
@@ -618,6 +639,7 @@ export async function getTelemetrySnapshot(opts?: {
   const oracleEurcStatus = unwrapSettled(oracleEurcStatusSettled);
   const oracleXlmStatus = unwrapSettled(oracleXlmStatusSettled);
   const ttlRes = unwrapSettled(ttlSettled);
+  const mainnetTtlRes = unwrapSettled(mainnetTtlSettled);
 
   const testnetCryptoLiveCount = (testnetCrypto.value ?? []).filter((r) => r.ok).length;
   const testnetFxLiveCount = (testnetFx.value ?? []).filter((r) => r.ok).length;
@@ -677,6 +699,10 @@ export async function getTelemetrySnapshot(opts?: {
   const oracleTtlLedgers = oracleId ? (ttlRes.value?.ttlByContract.get(oracleId) ?? null) : null;
   const reflectorTtlLedgers =
     ttlRes.value?.ttlByContract.get(publicCfg.reflectorTestnet.cryptoId) ?? null;
+  const mainnetReflectorTtlLedgers =
+    mainnetTtlRes.value?.ttlByContract.get(publicCfg.mainnetReflectorCryptoId) ?? null;
+  const mainnetRedstoneTtlLedgers =
+    mainnetTtlRes.value?.ttlByContract.get(mainnetRedstoneContractId) ?? null;
 
   let anyRowDegraded = false;
   const assets: AssetRiskReport[] = TRACKED_ASSETS.map((descriptor) => {
@@ -693,6 +719,8 @@ export async function getTelemetrySnapshot(opts?: {
       oracleStatusBySym,
       oracleTtlLedgers,
       reflectorTtlLedgers,
+      mainnetReflectorTtlLedgers,
+      mainnetRedstoneTtlLedgers,
       depthByAssetId,
       flagsByAssetId,
     });

@@ -4,12 +4,27 @@ import type { AssetRiskReport } from "@tripbar/shared/schemas";
 import { fetchPublicMarketSpotPrices } from "@tripbar/stellar-client/feeds";
 import { evaluateAssetGuard, findTrackedAsset } from "@tripbar/stellar-client/guard";
 import {
+  assertWebhookDnsPublic,
+  dispatchKeeperWebhook,
   formatWebhookPayload,
   InvalidWebhookUrlError,
+  isBlockedIpAddress,
+  type KeeperCycleReport,
   validateWebhookUrl,
 } from "@tripbar/stellar-client/keeper";
 import { afterEach, describe, expect, it } from "vitest";
 import { PolicyDeployAndGuardPanel } from "../../apps/web/src/components/PolicyDeployAndGuardPanel.js";
+import {
+  createKeeperGetHandler,
+  createKeeperPostHandler,
+  isAuthorizedBearerToken,
+} from "../../apps/web/src/lib/keeper-handler.js";
+import type { RateLimitRedisStore } from "../../apps/web/src/lib/rate-limit.js";
+import {
+  resolveTestnetFeedsForAsset,
+  TESTNET_REFLECTOR_CRYPTO_ID,
+  TESTNET_REFLECTOR_FX_ID,
+} from "../../apps/web/src/lib/self-deploy.js";
 
 afterEach(() => {
   cleanup();
@@ -180,6 +195,213 @@ describe("Tahap 1 & 2: Guard API, SSRF-safe Keeper Webhooks, Public Market Spot 
     const genericPayload = formatWebhookPayload(genericUrl, summary);
     expect(genericPayload.provider).toBe("generic");
     expect(genericPayload.body.source).toBe("tripbar-keeper");
+  });
+
+  it("blocks private DNS resolutions, IPv4-mapped IPv6 addresses, and HTTP 3xx webhook redirects", async () => {
+    const blockedIps = [
+      "127.0.0.1",
+      "10.0.0.5",
+      "172.16.0.1",
+      "192.168.1.2",
+      "169.254.169.254",
+      "100.64.0.1",
+      "192.0.0.1",
+      "198.18.0.1",
+      "224.0.0.1",
+      "::1",
+      "::",
+      "fd12:3456::1",
+      "fe80::1",
+      "::ffff:127.0.0.1",
+      "::ffff:7f00:1",
+      "::ffff:a9fe:a9fe",
+    ];
+    for (const ip of blockedIps) {
+      expect(isBlockedIpAddress(ip), `Expected ${ip} to be blocked`).toBe(true);
+    }
+    expect(isBlockedIpAddress("93.184.216.34")).toBe(false);
+    expect(isBlockedIpAddress("2606:2800:220:1:248:1893:25c8:1946")).toBe(false);
+
+    const url = validateWebhookUrl("https://hooks.example.org/tripbar");
+    await expect(
+      assertWebhookDnsPublic(url, async () => [{ address: "127.0.0.1", family: 4 }]),
+    ).rejects.toThrow(InvalidWebhookUrlError);
+    await expect(
+      assertWebhookDnsPublic(url, async () => [{ address: "169.254.169.254", family: 4 }]),
+    ).rejects.toThrow(InvalidWebhookUrlError);
+    await expect(
+      assertWebhookDnsPublic(url, async () => [{ address: "::ffff:7f00:1", family: 6 }]),
+    ).rejects.toThrow(InvalidWebhookUrlError);
+    await expect(assertWebhookDnsPublic(url, async () => [])).rejects.toThrow(
+      InvalidWebhookUrlError,
+    );
+    await expect(
+      assertWebhookDnsPublic(url, async () => [{ address: "93.184.216.34", family: 4 }]),
+    ).resolves.toBeUndefined();
+
+    const summary = {
+      checkedAt: "2026-12-26T15:00:00.000Z",
+      latestTestnetLedger: 6_455_000,
+      snapshotHash: "c".repeat(64),
+      alerts: [],
+      onChainActions: [],
+    };
+
+    const dnsBlocked = await dispatchKeeperWebhook("https://rebind.example.org/hook", summary, {
+      dnsLookup: async () => [{ address: "10.0.0.5", family: 4 }],
+      fetchFn: async () => {
+        throw new Error("fetch must not run when DNS resolves private");
+      },
+    });
+    expect(dnsBlocked.attempted).toBe(false);
+    expect(dnsBlocked.ok).toBe(false);
+
+    let capturedRedirect: RequestRedirect | undefined;
+    const redirectBlocked = await dispatchKeeperWebhook(
+      "https://alerts.example.org/hook",
+      summary,
+      {
+        dnsLookup: async () => [{ address: "93.184.216.34", family: 4 }],
+        fetchFn: async (_input, init) => {
+          capturedRedirect = init?.redirect;
+          return new Response(null, {
+            status: 302,
+            headers: { Location: "http://169.254.169.254/latest/meta-data" },
+          });
+        },
+      },
+    );
+    expect(capturedRedirect).toBe("error");
+    expect(redirectBlocked.attempted).toBe(true);
+    expect(redirectBlocked.ok).toBe(false);
+    expect(redirectBlocked.status).toBe(302);
+    expect(redirectBlocked.error).toContain("redirect");
+  });
+
+  it("enforces fail-closed CRON_SECRET GET auth and IP-rate-limited cached POST on keeper handlers", async () => {
+    const sampleReport: KeeperCycleReport = {
+      checkedAt: "2026-12-26T15:00:00.000Z",
+      latestTestnetLedger: 6_455_000,
+      snapshotHash: "d".repeat(64),
+      evaluatedAssets: 6,
+      verdicts: [],
+      alerts: [],
+      onChainActions: [],
+      webhook: { attempted: false, ok: true, status: null, provider: null, error: null },
+    };
+
+    expect(isAuthorizedBearerToken("Bearer secret-123", "secret-123")).toBe(true);
+    expect(isAuthorizedBearerToken("Bearer secret-124", "secret-123")).toBe(false);
+    expect(isAuthorizedBearerToken("Bearer secret-123", "")).toBe(false);
+    expect(isAuthorizedBearerToken(null, "secret-123")).toBe(false);
+
+    let getCalls = 0;
+    const unconfiguredGet = createKeeperGetHandler({
+      env: { RELAYER_SECRET_KEYS: "dummy" },
+      runKeeper: async () => {
+        getCalls += 1;
+        return sampleReport;
+      },
+    });
+    const res503 = await unconfiguredGet(new Request("http://localhost:3000/api/cron/keeper"));
+    expect(res503.status).toBe(503);
+    expect(getCalls).toBe(0);
+
+    const configuredGet = createKeeperGetHandler({
+      env: { CRON_SECRET: "top-secret-token", RELAYER_SECRET_KEYS: "" },
+      runKeeper: async () => {
+        getCalls += 1;
+        return sampleReport;
+      },
+    });
+    const res401 = await configuredGet(
+      new Request("http://localhost:3000/api/cron/keeper", {
+        headers: { authorization: "Bearer wrong-token" },
+      }),
+    );
+    expect(res401.status).toBe(401);
+    expect(getCalls).toBe(0);
+
+    const res200 = await configuredGet(
+      new Request("http://localhost:3000/api/cron/keeper", {
+        headers: { authorization: "Bearer top-secret-token" },
+      }),
+    );
+    expect(res200.status).toBe(200);
+    expect(getCalls).toBe(1);
+
+    const counters = new Map<string, number>();
+    const store: RateLimitRedisStore = {
+      async eval(_script, keys, args) {
+        const key = keys[0] ?? "";
+        const next = (counters.get(key) ?? 0) + 1;
+        counters.set(key, next);
+        return [next, Number(args[0] ?? 60)];
+      },
+      async get() {
+        return null;
+      },
+      async set() {
+        return "OK";
+      },
+    };
+
+    const capturedPostOpts: Array<{ executeOnChain: boolean; forceRefresh: boolean }> = [];
+    const postHandler = createKeeperPostHandler({
+      env: {},
+      store,
+      rateLimitPerMin: 2,
+      dnsLookup: async (host) =>
+        host === "private.example.org"
+          ? [{ address: "127.0.0.1", family: 4 }]
+          : [{ address: "93.184.216.34", family: 4 }],
+      runKeeper: async (opts) => {
+        capturedPostOpts.push({
+          executeOnChain: opts.executeOnChain,
+          forceRefresh: opts.forceRefresh,
+        });
+        return sampleReport;
+      },
+    });
+
+    const post1 = await postHandler(
+      new Request("http://localhost:3000/api/cron/keeper", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-forwarded-for": "198.51.100.42" },
+        body: JSON.stringify({ webhookUrl: "https://private.example.org/hook" }),
+      }),
+    );
+    expect(post1.status).toBe(400);
+
+    const post2 = await postHandler(
+      new Request("http://localhost:3000/api/cron/keeper", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-forwarded-for": "198.51.100.42" },
+        body: JSON.stringify({ dryRun: true }),
+      }),
+    );
+    expect(post2.status).toBe(200);
+    expect(capturedPostOpts).toEqual([{ executeOnChain: false, forceRefresh: false }]);
+
+    const post3 = await postHandler(
+      new Request("http://localhost:3000/api/cron/keeper", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-forwarded-for": "198.51.100.42" },
+        body: JSON.stringify({ dryRun: true }),
+      }),
+    );
+    expect(post3.status).toBe(429);
+    expect(Number(post3.headers.get("Retry-After"))).toBeGreaterThan(0);
+  });
+
+  it("restricts Testnet self-deploy feed pairing to wire-compatible EURC Reflector quorum", () => {
+    const eurcFeeds = resolveTestnetFeedsForAsset("eurc");
+    expect(eurcFeeds).toEqual([
+      { contractId: TESTNET_REFLECTOR_FX_ID, symbol: "EUR" },
+      { contractId: TESTNET_REFLECTOR_CRYPTO_ID, symbol: "EURC" },
+    ]);
+    expect(() => resolveTestnetFeedsForAsset("XLM")).toThrow(/EURC only/i);
+    expect(() => resolveTestnetFeedsForAsset("USDC")).toThrow(/EURC only/i);
   });
 
   it("fetches CoinGecko spot prices and cleanly falls back to Kraken on failure", async () => {
