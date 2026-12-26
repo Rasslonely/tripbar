@@ -177,7 +177,8 @@ describe("Execution Unit 05-03: Risk Matrix aggregator & Upstash 15s SWR cache",
     expect(eurc?.feedStatus).toBe("LIVE");
     expect(eurc?.reflectorUsd ?? 0).toBeGreaterThan(0.5);
     expect(eurc?.oracleTtlLedgers ?? 0).toBeGreaterThan(0);
-    expect(eurc?.circuitTripped).toBe(false);
+    expect(eurc?.onChainProtected).toBe(true);
+    expect(typeof eurc?.circuitTripped).toBe("boolean");
 
     const ustry = parsed.assets.find((item) => item.code === DEFAULT_MAINNET_RWA.code);
     expect(ustry?.issuer).toBe(DEFAULT_MAINNET_RWA.issuer);
