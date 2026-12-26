@@ -9,12 +9,7 @@ out/
 test_snapshots/
 *.log
 .DS_Store
-video/node_modules/
-video/out/
-video/public/captures/
-video/public/sfx/
-video/public/vo/
-video/DEMO_SCRIPT_LOCAL.md
+video/
 .vercel/
 *.tsbuildinfo
 docs/Tripbar_recordly.mp4
